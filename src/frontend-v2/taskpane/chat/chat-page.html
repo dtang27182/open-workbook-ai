@@ -1,0 +1,33 @@
+<section id="chat-page" class="chat-view">
+    <div id="chat-header" class="chat-header">
+        <div class="chat-heading">
+            <img class="chat-mark" src="/assets/icon-32.png" alt="" width="20" height="20" />
+            <h2>Open Workbook AI</h2>
+        </div>
+    </div>
+    <div id="account-menu-mount"></div>
+    <div id="chat-window" class="chat-window">
+        <div class="provider-link-details">
+            <span class="chat-scope">Active worksheet</span>
+            <button id="chat-clear" class="btn btn-secondary btn-compact" type="button">Clear chat</button>
+        </div>
+        <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+        <div class="chat-input-mount">
+            <form id="chat-form" class="chat-form">
+                <label class="visually-hidden" for="chat-input">Ask Open Workbook AI</label>
+                <textarea id="chat-input" rows="1" placeholder="Ask about the active worksheet" autocomplete="off"></textarea>
+                <div class="chat-form-actions">
+                    <label class="visually-hidden" for="chat-model">Model</label>
+                    <select id="chat-model" class="chat-model-select"></select>
+                    <button id="chat-send" class="btn btn-send" type="submit">Send</button>
+                </div>
+            </form>
+        </div>
+        <div class="chat-review-footer" hidden>
+            <div class="chat-diff-actions">
+                <button id="chat-accept" class="btn chat-diff-action" type="button">Accept</button>
+                <button id="chat-reject" class="btn btn-secondary chat-diff-action" type="button">Reject</button>
+            </div>
+        </div>
+    </div>
+</section>

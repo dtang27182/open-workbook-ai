@@ -8,6 +8,7 @@ import { TaskpaneComponent } from "../src/frontend/taskpane/taskpane-component";
 import { OpenRouterAuthPage } from "../src/frontend/taskpane/pages/auth/openrouter-auth/openrouter-auth-page";
 import { OpenAIKeyStore } from "../src/backend/chat-session/auth/openai-key-store";
 import { AuthPagesComponent } from "../src/frontend/taskpane/pages/auth/auth-pages-component";
+import { app as v2App } from "../src/frontend-v2/taskpane/app";
 
 import {
   type LlmConversationHistory,
@@ -68,6 +69,79 @@ const sheetValues = [
 function openProviderPicker(mount: HTMLElement): void {
   mount.querySelector<HTMLButtonElement>("#get-started")!.click();
 }
+
+test("V2 task pane publishes chat actions and retains pages across provider changes", async (context) => {
+  const host = document.createElement("main");
+  document.body.append(host);
+  const workbook = createWorkbook();
+  const originalExcel = globalThis.Excel;
+  globalThis.Excel = workbook.excelApi as typeof Excel;
+  context.after(() => {
+    globalThis.Excel = originalExcel;
+    v2App.backend.chatSession.signOut();
+    host.remove();
+  });
+  const click = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!.click();
+  v2App.initialize(host, "welcome");
+  click("#get-started");
+  click("#choose-openrouter");
+  context.mock.method(v2App.backend, "acquireOpenRouterApiKey", async () => {
+    throw new Error("Sign-in was cancelled.");
+  });
+  click("#openrouter-sign-in");
+  assert.equal(host.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.disabled, true);
+  await waitForBackgroundWork();
+  assert.equal(host.querySelector("#openrouter-auth-error")!.textContent, "Sign-in was cancelled.");
+  assert.equal(host.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.disabled, false);
+  click("#openrouter-use-key");
+  const key = host.querySelector<HTMLInputElement>("#openrouter-api-key")!;
+  key.value = "discard";
+  click("#openrouter-key-visibility");
+  key.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  click("#openrouter-use-key");
+  assert.equal(host.querySelector("#openrouter-api-key"), key);
+  assert.equal(key.value, "");
+  assert.equal(key.type, "password");
+  key.value = "  router-1234  ";
+  host.querySelector<HTMLFormElement>("#openrouter-key-form")!.requestSubmit();
+  assert.match(host.querySelector(".account-menu-caption")!.textContent, /OpenRouter · key …1234/);
+
+  const mocks = installMocks((request) =>
+    (request.text as { format: { type: string } }).format.type === "text"
+      ? createOutputTextResponse("Updated analysis.")
+      : getOpenRouterResponseBody(request)
+  );
+  context.after(mocks.restore);
+  const input = host.querySelector<HTMLTextAreaElement>("#chat-input")!;
+  const form = host.querySelector<HTMLFormElement>("#chat-form")!;
+  const footer = host.querySelector<HTMLElement>(".chat-review-footer")!;
+  input.value = "Lowercase the headers.";
+  form.requestSubmit();
+  assert.equal(input.disabled, true);
+  await waitForBackgroundWork();
+  assert.equal(footer.hidden, false);
+  assert.match(host.querySelector(".chat-scope")!.textContent, /Diff 1/);
+  click("#chat-accept");
+  await waitForBackgroundWork();
+  assert.deepEqual(workbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+  click(".chat-message-restore");
+  await waitForBackgroundWork();
+  assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
+  assert.equal(footer.hidden, true);
+  input.value = "Keep this draft";
+  click("#chat-clear");
+
+  host.querySelector<HTMLElement>("[popover]")!.hidePopover = () => {};
+  click("#account-sign-out");
+  click("#get-started");
+  click("#choose-openai");
+  host.querySelector<HTMLInputElement>("#openai-api-key")!.value = "openai-5678";
+  host.querySelector<HTMLFormElement>("#openai-key-form")!.requestSubmit();
+  assert.match(host.querySelector(".account-menu-caption")!.textContent, /OpenAI · key …5678/);
+  assert.equal(host.querySelector<HTMLSelectElement>("#chat-model")!.options.length, 3);
+  assert.equal(host.querySelector("#chat-input"), input);
+  assert.equal(input.value, "Keep this draft");
+});
 
 test("Account Menu Closes Help Locally And Delegates Sign Out", () => {
   const mount = document.createElement("div");

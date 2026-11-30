@@ -1,0 +1,23 @@
+<section class="auth-view auth-banded" id="add-openai-key-page">
+    <div class="auth-hero">
+        <button id="openai-all-providers" class="auth-back" type="button"><span aria-hidden="true">‹</span> Back</button>
+        <span class="auth-logo-chip"><span class="provider-mark openai-mark" aria-hidden="true"><img src="/assets/openai-glyph.svg" alt="" width="24" /></span></span>
+        <h2>Connect OpenAI</h2>
+        <p id="openai-key-description" class="auth-description">Paste an API key from your OpenAI account to use GPT models.</p>
+        <form id="openai-key-form" class="api-key-form">
+            <label for="openai-api-key">API key</label>
+            <div class="api-key-field">
+                <input id="openai-api-key" type="password" required pattern=".*\S.*" title="Enter a nonempty API key." autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="openai-key-description" />
+                <button id="openai-key-visibility" type="button" aria-controls="openai-api-key" aria-label="Show API key" aria-pressed="false">Show</button>
+            </div>
+            <button class="btn" type="submit">Save key</button>
+        </form>
+        <a class="api-key-link" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Get a key at platform.openai.com <span aria-hidden="true">↗</span></a>
+    </div>
+    <ul class="auth-details auth-steps">
+        <li><strong>Sign in to the OpenAI platform</strong><span>Go to platform.openai.com. It’s separate from ChatGPT.</span></li>
+        <li><strong>Create a secret key</strong><span>Open API keys and choose Create new secret key. Save it somewhere safe, like a password manager, so you can reuse it next time. OpenAI shows it only once.</span></li>
+        <li><strong>Paste it and save</strong><span>Paste the key above and choose Save key.</span></li>
+        <li><strong>Start asking</strong><span>You’re ready to go. Usage is billed to your OpenAI API account, not your ChatGPT plan.</span></li>
+    </ul>
+</section>

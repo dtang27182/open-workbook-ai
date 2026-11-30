@@ -1,0 +1,12 @@
+/* global document, Office */
+
+import { app } from "./app";
+
+Office.onReady(({ host }) => {
+  if (host && Office.context.requirements.isSetSupported("TaskPaneApi", "1.1")) {
+    Office.extensionLifeCycle.taskpane.setWidth(420);
+  }
+  const appBody = document.getElementById("app-body")!;
+  app.initialize(appBody, app.contentState.modelProvider.get() === undefined ? "welcome" : "chat_page");
+  appBody.hidden = false;
+});

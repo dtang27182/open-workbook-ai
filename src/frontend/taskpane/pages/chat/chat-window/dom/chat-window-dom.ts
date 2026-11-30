@@ -48,7 +48,7 @@ export function createInitialDom(
 export function renderChatTranscript(
   mount: HTMLElement,
   entries: ReadonlySnapshot<ChatTranscriptEntry[]>,
-  handlers: ChatWindowDomHandlers,
+  handlers: Pick<ChatWindowDomHandlers, "onRestore">,
   canRestore = true
 ): void {
   const messages = mount.querySelector<HTMLElement>("#chat-messages")!;
@@ -235,7 +235,7 @@ function createWorkingMessage(
 function createRestoreDivider(
   restorePointId: number,
   disabled: boolean,
-  handlers: ChatWindowDomHandlers
+  handlers: Pick<ChatWindowDomHandlers, "onRestore">
 ): HTMLElement {
   const divider = document.createElement("div");
   const line = document.createElement("div");

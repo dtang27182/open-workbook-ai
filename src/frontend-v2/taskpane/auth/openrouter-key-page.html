@@ -1,0 +1,18 @@
+<section class="auth-view auth-banded" id="add-openrouter-key-page">
+    <div class="auth-hero">
+        <button id="openrouter-all-providers" class="auth-back" type="button"><span aria-hidden="true">‹</span> OpenRouter</button>
+        <span class="auth-logo-chip"><span class="provider-mark openrouter-mark" aria-hidden="true"><img src="/assets/openrouter-glyph.svg" alt="" width="24" /></span></span>
+        <h2>Add your OpenRouter API key</h2>
+        <p id="openrouter-key-description" class="auth-description">Paste an API key from your OpenRouter account. It's stored on this device only and sent only to OpenRouter.</p>
+        <form id="openrouter-key-form" class="api-key-form">
+            <label for="openrouter-api-key">API key</label>
+            <div class="api-key-field">
+                <input id="openrouter-api-key" type="password" required pattern=".*\S.*" title="Enter a nonempty API key." autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="openrouter-key-description" placeholder="sk-or-v1-…" />
+                <button id="openrouter-key-visibility" type="button" aria-controls="openrouter-api-key" aria-label="Show API key" aria-pressed="false">Show</button>
+            </div>
+            <button class="btn" type="submit">Save key</button>
+        </form>
+        <a class="api-key-link" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">Get a key at openrouter.ai/keys <span aria-hidden="true">↗</span></a>
+    </div>
+    <footer class="auth-footer">Usage is billed to your OpenRouter account.</footer>
+</section>

@@ -4,6 +4,8 @@ This specification describes implementation behaviors covered by unit tests. The
 
 The preprocessing workflow remains implemented but is disabled during normal chat submissions.
 
+The default v2 task pane exercises these behaviors through the registered pages and the real chat session with an Excel test double. The regression journey covers OpenRouter authorization failure and key entry, chat submission and review, restoration, and sign-out followed by OpenAI sign-in with the same draft. Component-specific tests for the original task pane continue to exercise its existing entry points.
+
 ## Behavior 1: Model Proposed Updates Are Reflected In The Generated Diff Sheet
 
 When the model returns proposed cell edits, the assistant should create a reviewable diff sheet before applying those edits to the original sheet.

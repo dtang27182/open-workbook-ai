@@ -1,0 +1,9 @@
+@import "../../frontend/taskpane/taskpane.css";
+@import "../../frontend/taskpane/pages/auth/openrouter-auth/openrouter-auth-page.css";
+@import "../../frontend/taskpane/pages/auth/auth-pages-component.css";
+@import "../../frontend/taskpane/pages/chat/chat-page.css";
+
+/* Keep the active page in the pane's flex layout through the page manager's mount. */
+#app-body > div {
+  display: contents;
+}
