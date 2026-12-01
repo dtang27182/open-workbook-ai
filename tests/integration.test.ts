@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import test, { after, before, TestContext } from "node:test";
 
-import type { ChatWindow } from "../src/frontend/taskpane/pages/chat/chat-window/chat-window";
 import type { ChatTranscriptEntry } from "../src/backend/chat-session/chat-session";
 import { OpenrouterKeyStore } from "../src/backend/chat-session/auth/openrouter-api-key";
 import {
+  type ChatHarness,
   createChatWindowForTest,
+  runChatButtonForTest,
   getChatStateForTest,
   submitChatMessageForTest,
 } from "./chat-window-test-helpers";
@@ -44,7 +45,7 @@ const nonPreprocessedSheetValues = [
 type OpenRouterRequest = { input: Array<{ role: string; content: string }> };
 type ExcelTestWorkbook = ReturnType<typeof createExcelTestWorkbook>;
 type TestHarness = {
-  chatWindow: ChatWindow;
+  chatWindow: ChatHarness;
   workbook: ExcelTestWorkbook;
   openRouterRequests: OpenRouterRequest[];
   logLines: string[];
@@ -96,7 +97,7 @@ liveTest(
       harness.workbook.getSheet("Sheet1").formulas,
       alreadyPreprocessedSheetFormulas
     );
-    await harness.chatWindow.updateState({ type: "accept_pending_diff" });
+    await runChatButtonForTest(harness.chatWindow, "#chat-accept");
     assert.deepEqual(harness.workbook.getSheet("Sheet1").formulas, expectedSheetFormulas);
   }
 );
@@ -117,7 +118,7 @@ liveTest(
       alreadyPreprocessedSheetFormulas
     );
 
-    await harness.chatWindow.updateState({ type: "reject_pending_diff" });
+    await runChatButtonForTest(harness.chatWindow, "#chat-reject");
 
     assert.deepEqual(
       harness.workbook.getSheet("Sheet1").formulas,
@@ -158,7 +159,7 @@ liveTest(
       harness.chatWindow,
       "Make all column headers lower case."
     );
-    await harness.chatWindow.updateState({ type: "accept_pending_diff" });
+    await runChatButtonForTest(harness.chatWindow, "#chat-accept");
     const restoreEntry = findRestoreEntry(harness.chatWindow);
 
     assert.equal(editResult.didCreateDiff, true);
@@ -168,10 +169,7 @@ liveTest(
       harness.chatWindow,
       `For this conversation only, remember the label ${label}. Do not edit the worksheet. Reply only with the label.`
     );
-    await harness.chatWindow.updateState({
-      type: "restore_to_point",
-      restorePointId: restoreEntry.restorePointId,
-    });
+    await runChatButtonForTest(harness.chatWindow, ".chat-message-restore");
 
     assert.deepEqual(
       harness.workbook.getSheet("Sheet1").formulas,
@@ -265,17 +263,17 @@ function createNonPreprocessedTestHarness(): TestHarness {
   };
 }
 
-function findRestoreEntry(chatWindow: ChatWindow) {
+function findRestoreEntry(chatWindow: ChatHarness) {
   return getChatStateForTest(chatWindow).transcript.find(
     (entry): entry is Extract<ChatTranscriptEntry, { kind: "restore" }> => entry.kind === "restore"
   );
 }
 
-function getLatestMessageEntry(chatWindow: ChatWindow) {
+function getLatestMessageEntry(chatWindow: ChatHarness) {
   return getMessageEntries(chatWindow).at(-1)!;
 }
 
-function getMessageEntries(chatWindow: ChatWindow) {
+function getMessageEntries(chatWindow: ChatHarness) {
   return getChatStateForTest(chatWindow).transcript.filter(
     (entry): entry is Extract<ChatTranscriptEntry, { kind: "message" }> => entry.kind === "message"
   );

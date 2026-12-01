@@ -1,13 +1,13 @@
 # Application Architecture
 
-The default Excel task pane uses [UI Component Architecture v2](./ui-component-architecture-v2.md). The original frontend under `src/frontend/taskpane` follows the [UI Component Architecture](./ui-component-architecture.md).
+The Excel task pane uses [UI Component Architecture v2](./ui-component-architecture-v2.md).
 
 ## Module Responsibilities
 
-- `src/frontend-v2/taskpane/taskpane.ts` initializes the task pane after Office is ready. Its `app.ts` registers six retained pages with the page manager, exposes one shared chat session, and holds the current provider identity and chat session snapshot in two content-state variables.
+- `src/frontend/taskpane/taskpane.ts` initializes the task pane after Office is ready. Its `app.ts` registers six retained pages with the page manager, exposes one shared chat session, and holds the current provider identity and chat session snapshot in two content-state variables.
 - The auth pages navigate directly between Welcome, provider selection, OpenAI key entry, OpenRouter authorization, and OpenRouter key entry. Sign-in and sign-out publish the backend’s provider identity and chat snapshot. The signed-in account menu subscribes to the provider identity.
-- `src/frontend-v2/taskpane/chat` owns the transcript, review controls, and multiline composer. Handlers call chat session commands and publish the immediate busy state and each yielded snapshot. Synchronous listeners render the transcript, review status, model selection, and input availability. Drafts and sizing remain local to the input.
-- Both frontends share the task-pane styles, transcript rendering, and the Office dialog at `src/frontend/auth-dialog/`. The backend opens that dialog and exchanges the OpenRouter authorization code for a key.
+- `src/frontend/taskpane/chat` owns the transcript, review controls, and multiline composer. Handlers call chat session commands and publish the immediate busy state and each yielded snapshot. Synchronous listeners render the transcript, review status, model selection, and input availability. Drafts and sizing remain local to the input.
+- The backend opens the Office dialog at `src/frontend/auth-dialog/` and exchanges the OpenRouter authorization code for a key.
 - `src/backend/chat-session/chat-session.ts` is the taskpane's entry point for backend commands and types. It owns conversation actions and exposes sign-in, sign-out, and provider-status methods. It owns a `ProviderManager` for the key stores in `src/backend/chat-session/auth`, model selection, preprocessing models, and request endpoints. Sign-out removes the active credential while retaining chat history and model selection.
 - `chat-session.ts` also defines the deeply read-only display contract, including the transcript, workflow and execution status, action availability, review details, restore summaries, and model choices. `getSessionSnapshot()` returns detached values without credentials, LLM history, or worksheet checkpoints. Internal workflow generators yield progress signals, and the session turns each signal into a snapshot.
 - `ChatSessionState` holds the session managers and restorable `ChatState`: transcript, LLM history, workflow state, pending edit, preprocessed sheet names, and the next workflow ID.

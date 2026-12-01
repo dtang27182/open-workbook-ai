@@ -1,54 +1,21 @@
-/* global document, HTMLButtonElement, HTMLElement */
+/* global document, HTMLElement */
 
-import { ChatInput } from "../chat-input/chat-input";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type {
   ChatFormulaInferenceTranscriptItem,
   ChatMessagePresentation,
   ChatMessageTranscriptItem,
-  ChatSessionSnapshot,
   ChatTranscriptEntry,
-  MainModelId,
   ReadonlySnapshot,
-} from "../../../../../../backend/chat-session/chat-session";
-import { cloneChatPageElement } from "../../chat-page-template";
+} from "../../../backend/chat-session/chat-session";
 
-export type ChatWindowDomHandlers = {
-  onClear: () => void;
-  onSubmit: (message: string) => void;
-  onModelSelected: (modelId: MainModelId) => void;
-  onAccept: () => void;
-  onReject: () => void;
-  onRestore: (restorePointId: number) => void;
-};
-
-export function createInitialDom(
-  mount: HTMLElement,
-  handlers: ChatWindowDomHandlers
-): { chatInputMount: HTMLElement; panel: HTMLElement } {
-  const element = document.createElement("div");
-  const providerDetails = cloneChatPageElement<HTMLElement>(".provider-link-details");
-  const messages = cloneChatPageElement<HTMLElement>("#chat-messages");
-  const chatInputMount = document.createElement("div");
-  const reviewFooter = document.createElement("div");
-
-  element.id = "chat-window";
-  element.className = "chat-window";
-  providerDetails.querySelector<HTMLButtonElement>("#chat-clear")!.onclick = handlers.onClear;
-  reviewFooter.className = "chat-review-footer";
-  reviewFooter.hidden = true;
-  reviewFooter.appendChild(createReviewButtons(handlers));
-  chatInputMount.className = "chat-input-mount";
-  element.append(providerDetails, messages, chatInputMount, reviewFooter);
-  mount.replaceChildren(element);
-  return { chatInputMount, panel: element };
-}
+type RestoreHandler = { onRestore: (restorePointId: number) => void | Promise<void> };
 
 export function renderChatTranscript(
   mount: HTMLElement,
   entries: ReadonlySnapshot<ChatTranscriptEntry[]>,
-  handlers: Pick<ChatWindowDomHandlers, "onRestore">,
+  handlers: RestoreHandler,
   canRestore = true
 ): void {
   const messages = mount.querySelector<HTMLElement>("#chat-messages")!;
@@ -66,16 +33,6 @@ export function renderChatTranscript(
     }
   });
   messages.scrollTop = messages.scrollHeight;
-}
-
-export function configChatControls(
-  mount: HTMLElement,
-  snapshot: Pick<ChatSessionSnapshot, "canSubmit" | "canReview">,
-  chatInput: ChatInput
-): void {
-  chatInput.updateState({ type: "set_disabled", disabled: !snapshot.canSubmit });
-  mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden = snapshot.canReview;
-  mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden = !snapshot.canReview;
 }
 
 export function updateReviewWarning(mount: HTMLElement, diffSheetName: string | undefined): void {
@@ -235,7 +192,7 @@ function createWorkingMessage(
 function createRestoreDivider(
   restorePointId: number,
   disabled: boolean,
-  handlers: Pick<ChatWindowDomHandlers, "onRestore">
+  handlers: RestoreHandler
 ): HTMLElement {
   const divider = document.createElement("div");
   const line = document.createElement("div");
@@ -251,29 +208,10 @@ function createRestoreDivider(
   restoreButton.disabled = disabled;
   restoreButton.textContent = "Restore";
   restoreButton.onclick = () => {
-    handlers.onRestore(restorePointId);
+    return handlers.onRestore(restorePointId);
   };
   divider.appendChild(line);
   divider.appendChild(caption);
   divider.appendChild(restoreButton);
-  return divider;
-}
-
-function createReviewButtons(handlers: ChatWindowDomHandlers): HTMLElement {
-  const divider = document.createElement("div");
-  const acceptButton = document.createElement("button");
-  const rejectButton = document.createElement("button");
-
-  divider.className = "chat-diff-actions";
-  acceptButton.className = "btn chat-diff-action";
-  acceptButton.type = "button";
-  acceptButton.textContent = "Accept";
-  acceptButton.onclick = handlers.onAccept;
-  rejectButton.className = "btn btn-secondary chat-diff-action";
-  rejectButton.type = "button";
-  rejectButton.textContent = "Reject";
-  rejectButton.onclick = handlers.onReject;
-  divider.appendChild(acceptButton);
-  divider.appendChild(rejectButton);
   return divider;
 }

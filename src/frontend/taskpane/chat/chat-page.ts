@@ -1,23 +1,23 @@
 /* global HTMLElement, HTMLButtonElement */
 
 import type { ChatSessionSnapshot } from "../../../backend/chat-session/chat-session";
-import { app } from "../app";
+import type { TaskpaneApp } from "../app";
 import { AccountMenu } from "./account-menu";
 import { ChatInput } from "./chat-input";
-import {
-  renderChatTranscript,
-  updateReviewWarning,
-} from "../../../frontend/taskpane/pages/chat/chat-window/dom/chat-window-dom";
+import { renderChatTranscript, updateReviewWarning } from "./chat-window-dom";
 import html from "./chat-page.html?raw";
 
 export class ChatPage {
-  constructor(mount: HTMLElement) {
+  constructor(
+    mount: HTMLElement,
+    private readonly app: TaskpaneApp
+  ) {
     mount.innerHTML = html;
-    new AccountMenu(mount.querySelector<HTMLElement>("#account-menu-mount")!);
+    new AccountMenu(mount.querySelector<HTMLElement>("#account-menu-mount")!, app);
     const panel = mount.querySelector<HTMLElement>("#chat-window")!;
     const composer = panel.querySelector<HTMLElement>(".chat-input-mount")!;
     const footer = panel.querySelector<HTMLElement>(".chat-review-footer")!;
-    new ChatInput(composer, panel);
+    new ChatInput(composer, panel, app);
 
     panel.querySelector<HTMLButtonElement>("#chat-clear")!.onclick = () => {
       app.backend.chatSession.resetChat();
@@ -42,9 +42,9 @@ export class ChatPage {
 
   private async publishChatUpdates(updates: AsyncIterable<ChatSessionSnapshot>): Promise<void> {
     // Publish the busy state before waiting for the first snapshot.
-    app.contentState.chatSnapshot.set(app.backend.chatSession.getSessionSnapshot());
+    this.app.contentState.chatSnapshot.set(this.app.backend.chatSession.getSessionSnapshot());
     for await (const snapshot of updates) {
-      app.contentState.chatSnapshot.set(snapshot);
+      this.app.contentState.chatSnapshot.set(snapshot);
     }
   }
 }

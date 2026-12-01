@@ -1,13 +1,16 @@
 /* global document, Office */
 
-import { TaskpaneComponent } from "./taskpane-component";
+import { createTaskpaneApp } from "./app";
 
 Office.onReady(({ host }) => {
   if (host && Office.context.requirements.isSetSupported("TaskPaneApi", "1.1")) {
     Office.extensionLifeCycle.taskpane.setWidth(420);
   }
+  const app = createTaskpaneApp();
   const appBody = document.getElementById("app-body")!;
-
-  new TaskpaneComponent(appBody);
+  app.initialize(
+    appBody,
+    app.contentState.modelProvider.get() === undefined ? "welcome" : "chat_page"
+  );
   appBody.hidden = false;
 });

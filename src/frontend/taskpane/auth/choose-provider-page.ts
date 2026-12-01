@@ -1,10 +1,10 @@
 /* global HTMLElement, HTMLButtonElement */
 
-import { app } from "../app";
-import html from "../../../frontend/taskpane/pages/auth/choose-provider/choose-provider-page.html?raw";
+import type { TaskpaneApp } from "../app";
+import html from "./choose-provider-page.html?raw";
 
 export class ChooseProviderPage {
-  constructor(mount: HTMLElement) {
+  constructor(mount: HTMLElement, app: TaskpaneApp) {
     mount.innerHTML = html;
     mount.querySelector<HTMLButtonElement>("#choose-openai")!.onclick = () =>
       app.navigate("open_ai_sign_in");

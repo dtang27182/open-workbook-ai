@@ -55,16 +55,9 @@ html, body {
   gap: 0;
 }
 
-.taskpane-page-mount {
+/* Keep the active page in the pane's flex layout through the page manager's mount. */
+#app-body > div {
   display: contents;
-}
-
-.signed-in-view {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
 }
 
 .account-menu-overlay {

@@ -1,10 +1,10 @@
 # UI Component Architecture v2
 
-This proposal maps the ai-coding-toolkit UI spec to plain JavaScript or TypeScript classes, HTML templates, and CSS. Each spec page maps to a page class, containers and standard elements map to HTML, and a `custom` element can compose several classes. Page names, displayed values, backend calls, and navigation targets should be easy to trace from the spec to the code. See the [example DSL](../../ai-coding-toolkit/common/ui-spec/ui-root.example.ui.dsl) and [JSON schema](../../ai-coding-toolkit/common/ui-spec/ui-spec.schema.json).
+This architecture maps the ai-coding-toolkit UI spec to plain JavaScript or TypeScript classes, HTML templates, and CSS. Each spec page maps to a page class, containers and standard elements map to HTML, and a `custom` element can compose several classes. Page names, displayed values, backend calls, and navigation targets should be easy to trace from the spec to the code. See the [example DSL](../../ai-coding-toolkit/common/ui-spec/ui-root.example.ui.dsl) and [JSON schema](../../ai-coding-toolkit/common/ui-spec/ui-spec.schema.json).
 
 ## State and ownership
 
-The existing UI architecture routes user input, application data, and navigation through component updates. A button that opens another page can require several ancestors to forward its handler. This design uses `updateUIState(event)` for local UI transitions and gives components direct access to shared content, backends, and navigation.
+The first version of the UI architecture routes user input, application data, and navigation through component updates. A button that opens another page can require several ancestors to forward its handler. This design uses `updateUIState(event)` for local UI transitions and gives components direct access to shared content, backends, and navigation.
 
 | State            | Owner           | Access                             |
 | ---------------- | --------------- | ---------------------------------- |

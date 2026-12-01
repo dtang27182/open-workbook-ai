@@ -1,13 +1,16 @@
 /* global HTMLElement, HTMLButtonElement, HTMLAnchorElement */
 
 import type { Component } from "../../../ui-component-library/component";
-import { app } from "../app";
-import html from "../../../frontend/taskpane/account-menu/account-menu.html?raw";
+import type { TaskpaneApp } from "../app";
+import html from "./account-menu.html?raw";
 
 export class AccountMenu implements Component<"close"> {
   private readonly popover: HTMLElement;
 
-  constructor(private readonly mount: HTMLElement) {
+  constructor(
+    private readonly mount: HTMLElement,
+    app: TaskpaneApp
+  ) {
     mount.innerHTML = html;
     this.popover = mount.querySelector<HTMLElement>(".account-menu")!;
     mount.querySelector<HTMLAnchorElement>("#open-workbook-help")!.onclick = () =>

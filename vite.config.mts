@@ -8,12 +8,11 @@ import { defineConfig, type Plugin } from "vite";
 const ROOT_DIRECTORY = fileURLToPath(new URL("./", import.meta.url));
 const DEVELOPMENT_URL = "https://localhost:3000/";
 const PRODUCTION_URL = "https://open-workbook-ai-addin.pages.dev/";
-const TASKPANE_PATH = "src/frontend-v2/taskpane/taskpane.html";
+const TASKPANE_PATH = "src/frontend/taskpane/taskpane.html";
 const MANIFEST_TASKPANE_PATH = "src/taskpane/taskpane.html";
 
 const HTML_ENTRIES = {
   taskpane: resolve(ROOT_DIRECTORY, TASKPANE_PATH),
-  legacyTaskpane: resolve(ROOT_DIRECTORY, "src/frontend/taskpane/taskpane.html"),
   openrouterAuthDialog: resolve(ROOT_DIRECTORY, "src/frontend/auth-dialog/openrouter-auth-dialog.html"),
 };
 

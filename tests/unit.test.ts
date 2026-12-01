@@ -1,14 +1,11 @@
 import { ProviderManager } from "../src/backend/chat-session/provider-manager";
 import { ChatSession, type ChatSessionSnapshot, type ChatTranscriptEntry } from "../src/backend/chat-session/chat-session";
 import assert from "node:assert/strict";
-import { ChatInput } from "../src/frontend/taskpane/pages/chat/chat-window/chat-input/chat-input";
 import test, { type TestContext } from "node:test";
-import { AccountMenu } from "../src/frontend/taskpane/account-menu/account-menu";
-import { TaskpaneComponent } from "../src/frontend/taskpane/taskpane-component";
-import { OpenRouterAuthPage } from "../src/frontend/taskpane/pages/auth/openrouter-auth/openrouter-auth-page";
 import { OpenAIKeyStore } from "../src/backend/chat-session/auth/openai-key-store";
-import { AuthPagesComponent } from "../src/frontend/taskpane/pages/auth/auth-pages-component";
-import { app as v2App } from "../src/frontend-v2/taskpane/app";
+import { createTaskpaneApp } from "../src/frontend/taskpane/app";
+import { ChatInput } from "../src/frontend/taskpane/chat/chat-input";
+import chatPageHtml from "../src/frontend/taskpane/chat/chat-page.html?raw";
 
 import {
   type LlmConversationHistory,
@@ -25,12 +22,8 @@ import {
 } from "../src/backend/chat-session/excel-manager";
 import type { ChatState } from "../src/backend/chat-session/chat-session-state";
 import {
-  type ChatWindowDomHandlers,
-  configChatControls,
-  createInitialDom,
   renderChatTranscript,
-  updateReviewWarning,
-} from "../src/frontend/taskpane/pages/chat/chat-window/dom/chat-window-dom";
+} from "../src/frontend/taskpane/chat/chat-window-dom";
 import type {
   FormulaInferencePlan,
   PreprocessPromptEvent,
@@ -46,15 +39,11 @@ import { createExcelTestWorkbook } from "./excel-test-double";
 import {
   createChatWindowForTest,
   getChatStateForTest,
+  runChatButtonForTest,
   submitChatMessageForTest,
 } from "./chat-window-test-helpers";
 
 const openrouterKeyStore = new OpenrouterKeyStore();
-
-const chatInputModelSelection: Pick<ChatSessionSnapshot, "modelOptions" | "selectedModelId"> = {
-  modelOptions: [{ label: "GPT-6.1 Sol", modelId: "openai/gpt-6.1-sol:exacto" }],
-  selectedModelId: "openai/gpt-6.1-sol:exacto",
-};
 
 const sheetFormulas = [
   ["PRODUCT", "UNITS"],
@@ -70,22 +59,26 @@ function openProviderPicker(mount: HTMLElement): void {
   mount.querySelector<HTMLButtonElement>("#get-started")!.click();
 }
 
-test("V2 task pane publishes chat actions and retains pages across provider changes", async (context) => {
+function initializeTaskpaneForTest(mount: HTMLElement) {
+  const app = createTaskpaneApp();
+  app.initialize(mount, app.contentState.modelProvider.get() === undefined ? "welcome" : "chat_page");
+  return app;
+}
+
+test("Task pane publishes chat actions and retains pages across provider changes", async (context) => {
   const host = document.createElement("main");
   document.body.append(host);
   const workbook = createWorkbook();
-  const originalExcel = globalThis.Excel;
-  globalThis.Excel = workbook.excelApi as typeof Excel;
+  const app = createTaskpaneApp(new ChatSession(undefined, workbook.excelApi));
   context.after(() => {
-    globalThis.Excel = originalExcel;
-    v2App.backend.chatSession.signOut();
+    app.backend.chatSession.signOut();
     host.remove();
   });
   const click = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!.click();
-  v2App.initialize(host, "welcome");
+  app.initialize(host, "welcome");
   click("#get-started");
   click("#choose-openrouter");
-  context.mock.method(v2App.backend, "acquireOpenRouterApiKey", async () => {
+  context.mock.method(app.backend, "acquireOpenRouterApiKey", async () => {
     throw new Error("Sign-in was cancelled.");
   });
   click("#openrouter-sign-in");
@@ -143,10 +136,10 @@ test("V2 task pane publishes chat actions and retains pages across provider chan
   assert.equal(input.value, "Keep this draft");
 });
 
-test("Account Menu Closes Help Locally And Delegates Sign Out", () => {
+test("Account Menu Closes Help Locally And Delegates Sign Out", (context) => {
   const mount = document.createElement("div");
-  let signOutCalls = 0;
-  new AccountMenu(mount, () => signOutCalls++, { provider: "openrouter", keySuffix: "test" });
+  const { signOut, taskpane } = createTaskpaneMenuForTest(context, mount);
+  const signOutMock = context.mock.method(taskpane.backend.chatSession, "signOut");
   const menu = mount.querySelector<HTMLElement>("[popover]")!;
   let closeCalls = 0;
   menu.hidePopover = () => closeCalls++;
@@ -160,14 +153,14 @@ test("Account Menu Closes Help Locally And Delegates Sign Out", () => {
   assert.equal(helpLink.href, "https://www.openworkbookai.org/");
   assert.equal(helpLink.target, "_blank");
   assert.equal(helpLink.rel, "noopener");
-  assert.equal(signOutCalls, 0);
+  assert.equal(signOutMock.mock.callCount(), 0);
 
-  mount.querySelector<HTMLButtonElement>("#account-sign-out")!.click();
-  assert.equal(signOutCalls, 1);
+  signOut.click();
+  assert.equal(signOutMock.mock.callCount(), 1);
 });
 
 test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign In", async (context) => {
-  const { taskpane, mount, trigger, menu, signOut } = createTaskpaneMenuForTest(context);
+  const { mount, trigger, menu, signOut } = createTaskpaneMenuForTest(context);
   const effects: string[] = [];
   menu.hidePopover = () => effects.push("hide popover");
   const chat = mount.querySelector("#chat-page")!;
@@ -185,23 +178,12 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
     clear.call(this);
     assert.equal(this.hasKey(), false);
   });
-  const updateAuth = OpenRouterAuthPage.prototype.updateState;
-  context.mock.method(OpenRouterAuthPage.prototype, "updateState", function (event) {
-    if (event.type === "reset" && new OpenrouterKeyStore().hasKey() === false) {
-      effects.push("reset auth");
-      assert.equal(window.localStorage.getItem("open-workbook-ai-openrouter-oauth-key"), null);
-      assert.equal(window.localStorage.getItem("open-workbook-ai-openrouter-api-key"), null);
-      assert.equal(chat.querySelector("#chat-input"), input);
-    }
-    updateAuth.call(this, event);
-  });
   mockOpenRouterSignInForTest(context, "new-key");
 
   signOut.querySelector("svg")!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   await Promise.resolve();
   assert.equal(mount.querySelector("#chat-page"), null);
   assert.equal(mount.querySelector('[aria-label="Menu"]'), null);
-  assert.notEqual(mount.querySelector("#auth-pages-mount"), null);
   assert.notEqual(mount.querySelector("#welcome-page"), null);
   assert.equal(mount.querySelector("#openrouter-sign-in"), null);
   assert.deepEqual(effects, ["hide popover", "clear key"]);
@@ -209,14 +191,14 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
   openProviderPicker(mount);
   mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
   assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, false);
-  await taskpane.updateState({ type: "sign_in_3p_auth" });
+  mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.click();
+  await waitForBackgroundWork();
   assert.equal(mount.querySelector("#chat-page"), chat);
   assert.equal(mount.querySelector('[aria-label="Menu"]'), trigger);
   assert.equal(menu.getAttribute("popover"), "auto");
   assert.equal(input.value, "Retained draft");
   assert.equal(select.value, "openai/gpt-6.1-sol:exacto");
-  assert.notEqual(mount.querySelector(".signed-in-view"), null);
-  assert.equal(mount.querySelector("#auth-pages-mount"), null);
+  assert.notEqual(mount.querySelector("#chat-page"), null);
   assert.equal(
     mount.querySelector(".account-menu-caption")!.textContent,
     "Signed in to OpenRouter · key …-key"
@@ -226,14 +208,13 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
 
 test("Welcome Opens A Two-Provider Picker And Reset Returns To Welcome", () => {
   const mount = document.createElement("div");
-  const authPages = new AuthPagesComponent(mount, () => {}, async () => {}, () => {});
+  const app = initializeTaskpaneForTest(mount);
   const welcome = mount.querySelector("#welcome-page")!;
   assert.match(welcome.textContent!, /Your AI assistant for Excel/);
   assert.equal(mount.querySelector("#choose-provider-page"), null);
 
   openProviderPicker(mount);
   assert.equal(mount.querySelector("#welcome-page"), null);
-  assert.equal(mount.querySelector("#choose-provider-mount")!.parentElement, mount);
   assert.match(mount.querySelector("#choose-provider-page")!.textContent!, /Choose an AI provider/);
   assert.equal(mount.querySelectorAll("#choose-provider-page .provider-card").length, 2);
   assert.notEqual(mount.querySelector("#choose-openrouter"), null);
@@ -242,7 +223,7 @@ test("Welcome Opens A Two-Provider Picker And Reset Returns To Welcome", () => {
   assert.match(mount.querySelector("#choose-provider-page .auth-details")!.textContent!, /active worksheet’s used range/);
   assert.equal(mount.textContent!.includes("Prerelease"), false);
 
-  authPages.updateState({ type: "reset" });
+  app.navigate("welcome");
   assert.equal(mount.querySelector("#welcome-page"), welcome);
   assert.equal(mount.querySelector("#choose-provider-page"), null);
 });
@@ -251,86 +232,69 @@ test("Provider Choice Shows OpenRouter Auth Before Sign In Shows Account Options
   new OpenrouterKeyStore().clear();
   const mount = document.createElement("main");
   document.body.appendChild(mount);
-  const taskpane = new TaskpaneComponent(mount);
+  initializeTaskpaneForTest(mount);
   context.after(() => {
     mount.remove();
     window.localStorage.removeItem("open-workbook-ai-openrouter-oauth-key");
   });
   const fetchMock = mockOpenRouterSignInForTest(context, "signed-in-key");
-  assert.equal(mount.querySelector(".signed-in-view"), null);
+  assert.equal(mount.querySelector("#chat-page"), null);
   assert.notEqual(mount.querySelector("#welcome-page"), null);
-  assert.equal(mount.querySelector("#openrouter-auth-mount"), null);
   assert.equal(mount.querySelector("#openrouter-auth-page"), null);
   openProviderPicker(mount);
-  assert.notEqual(mount.querySelector("#choose-provider-mount"), null);
+  assert.notEqual(mount.querySelector("#choose-provider-page"), null);
   mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
-  assert.equal(mount.querySelector("#choose-provider-mount"), null);
-  assert.notEqual(mount.querySelector("#openrouter-auth-mount"), null);
+  assert.equal(mount.querySelector("#choose-provider-page"), null);
+  assert.notEqual(mount.querySelector("#openrouter-auth-page"), null);
   assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, false);
   assert.equal(fetchMock.mock.callCount(), 0);
-  const updateState = context.mock.method(taskpane, "updateState");
   mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.click();
   assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, true);
-  await updateState.mock.calls[0].result;
+  await waitForBackgroundWork();
   assert.equal(fetchMock.mock.callCount(), 1);
-  assert.notEqual(mount.querySelector(".signed-in-view"), null);
   assert.notEqual(mount.querySelector("#chat-page"), null);
   assert.equal(mount.querySelector<HTMLElement>("[popover]")!.getAttribute("popover"), "auto");
 });
 
-test("OpenRouter Back Returns To The Same Picker And Resets Auth Presentation", () => {
+test("OpenRouter Back Returns To The Same Picker And Resets Auth Presentation", async (context) => {
   const mount = document.createElement("div");
-  let signInCalls = 0;
-  const authPages = new AuthPagesComponent(
-    mount,
-    () => {},
-    async () => {
-      signInCalls++;
-    },
-    () => {}
-  );
-  openProviderPicker(mount);
-  const picker = mount.querySelector("#choose-provider-mount")!;
-  mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
-  const authMount = mount.querySelector("#openrouter-auth-mount")!;
-  authPages.updateState({ type: "openrouter_status", event: { type: "sign_in_3p_auth" } });
-  assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.disabled, true);
-  mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.click();
-  assert.equal(mount.contains(authMount), true);
-
-  authPages.updateState({
-    type: "openrouter_status",
-    event: { type: "sign_in_failed", message: "Authorization failed." },
+  const app = initializeTaskpaneForTest(mount);
+  context.mock.method(app.backend, "acquireOpenRouterApiKey", async () => {
+    throw new Error("Authorization failed.");
   });
-  assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.disabled, false);
-  mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.click();
-  assert.equal(mount.querySelector("#choose-provider-mount"), picker);
-  assert.equal(mount.contains(authMount), false);
-  assert.equal(signInCalls, 0);
-
-  mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
-  assert.equal(mount.querySelector("#openrouter-auth-mount"), authMount);
+  openProviderPicker(mount);
+  const picker = mount.querySelector("#choose-provider-page")!;
+  const chooseRouter = mount.querySelector<HTMLButtonElement>("#choose-openrouter")!;
+  chooseRouter.click();
+  const authPage = mount.querySelector("#openrouter-auth-page")!;
+  const back = mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!;
+  const signIn = mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!;
+  signIn.click();
+  assert.equal(back.disabled, true);
+  back.click();
+  assert.equal(mount.contains(authPage), true);
+  await waitForBackgroundWork();
+  assert.equal(back.disabled, false);
+  assert.equal(mount.querySelector("#openrouter-auth-error")!.textContent, "Authorization failed.");
+  back.click();
+  assert.equal(mount.querySelector("#choose-provider-page"), picker);
+  assert.equal(mount.contains(authPage), false);
+  chooseRouter.click();
+  assert.equal(mount.querySelector("#openrouter-auth-page"), authPage);
   assert.equal(mount.querySelector<HTMLElement>("#openrouter-auth-error")!.hidden, true);
   assert.equal(mount.querySelector<HTMLElement>("#openrouter-auth-status")!.hidden, true);
-  assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, false);
-  assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.disabled, false);
+  assert.equal(signIn.disabled, false);
 });
 
-test("OpenRouter Key Entry Stays Within Its Provider Page And Back Clears The Draft", () => {
+test("OpenRouter Key Entry Returns To The Same Provider Page And Back Clears The Draft", () => {
   const mount = document.createElement("div");
-  const authPages = new AuthPagesComponent(
-    mount,
-    () => {},
-    async () => {},
-    () => {}
-  );
+  initializeTaskpaneForTest(mount);
   openProviderPicker(mount);
   mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
-  const routerMount = mount.querySelector("#openrouter-auth-mount")!;
+  const methods = mount.querySelector("#openrouter-auth-page")!;
   mount.querySelector<HTMLButtonElement>("#openrouter-use-key")!.click();
   const input = mount.querySelector<HTMLInputElement>("#openrouter-api-key")!;
-  assert.equal(mount.querySelector("#openrouter-auth-mount"), routerMount);
-  assert.equal(mount.querySelector("#openrouter-sign-in"), null);
+  assert.equal(mount.contains(methods), false);
   assert.equal(
     mount.querySelector<HTMLButtonElement>("#openrouter-key-form button[type=submit]")!.disabled,
     false
@@ -341,11 +305,8 @@ test("OpenRouter Key Entry Stays Within Its Provider Page And Back Clears The Dr
   input.value = "unsaved-key";
   assert.equal(input.checkValidity(), true);
   mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!.click();
-  assert.equal(mount.querySelector("#openrouter-auth-mount"), routerMount);
-  assert.notEqual(mount.querySelector("#openrouter-sign-in"), null);
+  assert.equal(mount.querySelector("#openrouter-auth-page"), methods);
   assert.equal(input.value, "");
-  authPages.updateState({ type: "reset" });
-  assert.notEqual(mount.querySelector("#welcome-page"), null);
 });
 
 test("Saving An OpenRouter Key Uses The Existing Store Without Verification", (context) => {
@@ -353,7 +314,7 @@ test("Saving An OpenRouter Key Uses The Existing Store Without Verification", (c
   new OpenAIKeyStore().clear();
   const mount = document.createElement("main");
   document.body.appendChild(mount);
-  new TaskpaneComponent(mount);
+  initializeTaskpaneForTest(mount);
   context.after(() => {
     new OpenrouterKeyStore().clear();
     mount.remove();
@@ -395,7 +356,7 @@ test("Taskpane Rejects Startup When Both Provider Keys Exist", (context) => {
   });
 
   assert.throws(
-    () => new TaskpaneComponent(document.createElement("main")),
+    () => initializeTaskpaneForTest(document.createElement("main")),
     /Both OpenAI and OpenRouter API keys are configured/
   );
   assert.equal(new OpenAIKeyStore().get(), "openai-key");
@@ -406,18 +367,18 @@ test("OpenAI Entry Toggles Visibility And Back Discards The Unsaved Key", (conte
   new OpenrouterKeyStore().clear();
   new OpenAIKeyStore().clear();
   const mount = document.createElement("main");
-  new TaskpaneComponent(mount);
+  initializeTaskpaneForTest(mount);
   context.after(() => mount.remove());
   openProviderPicker(mount);
-  const pickerMount = mount.querySelector<HTMLElement>("#choose-provider-mount")!;
-  assert.equal(mount.querySelector("#add-openai-key-mount"), null);
+  const pickerMount = mount.querySelector<HTMLElement>("#choose-provider-page")!;
+  assert.equal(mount.querySelector("#add-openai-key-page"), null);
   mount.querySelector<HTMLButtonElement>("#choose-openai")!.click();
   const input = mount.querySelector<HTMLInputElement>("#openai-api-key")!;
   const toggle = mount.querySelector<HTMLButtonElement>("#openai-key-visibility")!;
-  const entryMount = mount.querySelector<HTMLElement>("#add-openai-key-mount")!;
+  const entryMount = mount.querySelector<HTMLElement>("#add-openai-key-page")!;
   assert.equal(mount.contains(entryMount), true);
   assert.equal(mount.contains(pickerMount), false);
-  assert.equal(mount.querySelector("#openrouter-auth-mount"), null);
+  assert.equal(mount.querySelector("#openrouter-auth-page"), null);
   assert.equal(input.type, "password");
   input.value = "unsaved-key";
   toggle.click();
@@ -431,7 +392,7 @@ test("OpenAI Entry Toggles Visibility And Back Discards The Unsaved Key", (conte
   toggle.click();
   mount.querySelector<HTMLButtonElement>("#openai-all-providers")!.click();
 
-  assert.equal(mount.querySelector("#choose-provider-mount"), pickerMount);
+  assert.equal(mount.querySelector("#choose-provider-page"), pickerMount);
   assert.equal(mount.contains(entryMount), false);
   assert.equal(input.value, "");
   assert.equal(input.type, "password");
@@ -440,7 +401,7 @@ test("OpenAI Entry Toggles Visibility And Back Discards The Unsaved Key", (conte
   assert.equal(new OpenAIKeyStore().hasKey(), false);
   mount.querySelector<HTMLButtonElement>("#choose-openai")!.click();
   assert.equal(mount.querySelector("#openai-api-key"), input);
-  assert.equal(mount.querySelector("#add-openai-key-mount"), entryMount);
+  assert.equal(mount.querySelector("#add-openai-key-page"), entryMount);
   assert.equal(input.value, "");
 });
 
@@ -448,7 +409,7 @@ test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (
   new OpenrouterKeyStore().clear();
   new OpenAIKeyStore().clear();
   const mount = document.createElement("main");
-  new TaskpaneComponent(mount);
+  initializeTaskpaneForTest(mount);
   context.after(() => {
     new OpenAIKeyStore().clear();
     mount.remove();
@@ -456,7 +417,6 @@ test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (
   const fetchMock = context.mock.method(globalThis, "fetch", async () => {
     throw new Error("Saving an OpenAI key must not make a request.");
   });
-  const authMount = mount.querySelector<HTMLElement>("#auth-pages-mount")!;
   openProviderPicker(mount);
   mount.querySelector<HTMLButtonElement>("#choose-openai")!.click();
   const form = mount.querySelector<HTMLFormElement>("#openai-key-form")!;
@@ -468,7 +428,6 @@ test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (
     assert.equal(input.checkValidity(), false);
     form.requestSubmit();
     assert.equal(new OpenAIKeyStore().hasKey(), false);
-    assert.equal(mount.contains(authMount), true);
   }
 
   input.value = "  arbitrary-key-7f3a  ";
@@ -479,8 +438,7 @@ test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (
     "arbitrary-key-7f3a"
   );
   assert.equal(window.localStorage.getItem("open-workbook-ai-openrouter-oauth-key"), null);
-  assert.equal(mount.contains(authMount), false);
-  assert.notEqual(mount.querySelector(".signed-in-view"), null);
+  assert.notEqual(mount.querySelector("#chat-page"), null);
   assert.equal(input.value, "");
   assert.equal(input.type, "password");
   assert.equal(toggle.getAttribute("aria-pressed"), "false");
@@ -498,14 +456,13 @@ test("OpenAI Reload Restores Masked Identity And Sign Out Clears Memory And Stor
   new OpenAIKeyStore().set("saved-openai-key-1234");
   const mount = document.createElement("main");
   document.body.appendChild(mount);
-  new TaskpaneComponent(mount);
+  initializeTaskpaneForTest(mount);
   context.after(() => {
     window.localStorage.removeItem("open-workbook-ai-openai-api-key");
     window.localStorage.removeItem("open-workbook-ai-openrouter-api-key");
     mount.remove();
   });
-  const signedIn = mount.querySelector<HTMLElement>(".signed-in-view")!;
-  assert.equal(mount.querySelector("#auth-pages-mount"), null);
+  const signedIn = mount.querySelector<HTMLElement>("#chat-page")!;
   assert.notEqual(signedIn, null);
   assert.equal(
     mount.querySelector(".account-menu-caption")!.textContent,
@@ -532,7 +489,6 @@ test("OpenAI Reload Restores Masked Identity And Sign Out Clears Memory And Stor
     "unrelated-legacy-record"
   );
   assert.equal(mount.contains(signedIn), false);
-  assert.notEqual(mount.querySelector("#auth-pages-mount"), null);
   assert.notEqual(mount.querySelector("#welcome-page"), null);
   assert.equal(signedIn.querySelector(".account-menu-caption")!.textContent, "");
 });
@@ -567,7 +523,7 @@ test("Provider Sign-In Switches The Retained Model Selector And Preserves Matchi
     openAiStore.clear();
     mount.remove();
   });
-  const taskpane = new TaskpaneComponent(mount);
+  initializeTaskpaneForTest(mount);
   mount.querySelector<HTMLElement>("[popover]")!.hidePopover = () => {};
   const chat = mount.querySelector("#chat-page")!;
   const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
@@ -579,8 +535,12 @@ test("Provider Sign-In Switches The Retained Model Selector And Preserves Matchi
 
   select.value = "gpt-6-sol";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
-  await taskpane.updateState({ type: "sign_out" });
-  await taskpane.updateState({ type: "save_openrouter_key", apiKey: "openrouter-key" });
+  mount.querySelector<HTMLButtonElement>("#account-sign-out")!.click();
+  openProviderPicker(mount);
+  mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
+  mount.querySelector<HTMLButtonElement>("#openrouter-use-key")!.click();
+  mount.querySelector<HTMLInputElement>("#openrouter-api-key")!.value = "openrouter-key";
+  mount.querySelector<HTMLFormElement>("#openrouter-key-form")!.requestSubmit();
   assert.equal(mount.querySelector("#chat-page"), chat);
   assert.equal(mount.querySelector("#chat-model"), select);
   assert.equal(select.value, "openai/gpt-6-sol:exacto");
@@ -588,31 +548,32 @@ test("Provider Sign-In Switches The Retained Model Selector And Preserves Matchi
 
   select.value = "anthropic/claude-opus-4.8:nitro";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
-  await taskpane.updateState({ type: "sign_out" });
-  await taskpane.updateState({ type: "sign_in_openai", apiKey: "new-openai-key" });
+  mount.querySelector<HTMLButtonElement>("#account-sign-out")!.click();
+  openProviderPicker(mount);
+  mount.querySelector<HTMLButtonElement>("#choose-openai")!.click();
+  mount.querySelector<HTMLInputElement>("#openai-api-key")!.value = "new-openai-key";
+  mount.querySelector<HTMLFormElement>("#openai-key-form")!.requestSubmit();
   assert.equal(mount.querySelector("#chat-page"), chat);
   assert.equal(select.value, "gpt-6.1-sol");
   assert.equal(select.options.length, 3);
 });
 
 test("Chat Input Submits Multiline Text Through Send And Plain Enter", (context) => {
-  const messages: string[] = [];
-  const chatInput = new ChatInput(
-    document.createElement("div"),
-    chatInputModelSelection,
-    (message) => messages.push(message),
-    () => {}
-  );
-  document.body.appendChild(chatInput.getMount());
-  context.after(() => chatInput.getMount().remove());
-  const input = chatInput.getMount().querySelector<HTMLTextAreaElement>("textarea")!;
-  const send = chatInput.getMount().querySelector<HTMLButtonElement>("#chat-send")!;
-  input.value = "First line\nSecond line";
+  const { mount, session } = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
+  const submit = context.mock.method(session, "submitMessage", async function* () {});
+  document.body.appendChild(mount);
+  context.after(() => mount.remove());
+  const input = mount.querySelector<HTMLTextAreaElement>("textarea")!;
+  const send = mount.querySelector<HTMLButtonElement>("#chat-send")!;
+  const draft = "First line\nSecond line";
 
+  input.value = draft;
   send.click();
+  input.value = draft;
   input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
-  assert.deepEqual(messages, [input.value, input.value]);
+  assert.deepEqual(submit.mock.calls.map(call => call.arguments[0]), [draft, draft]);
 
+  input.value = draft;
   for (const modifiers of [
     { shiftKey: true },
     { ctrlKey: true },
@@ -620,50 +581,40 @@ test("Chat Input Submits Multiline Text Through Send And Plain Enter", (context)
     { metaKey: true },
     { isComposing: true },
   ]) {
-    const event = new window.KeyboardEvent("keydown", {
-      key: "Enter",
-      cancelable: true,
-      ...modifiers,
-    });
+    const event = new window.KeyboardEvent("keydown", { key: "Enter", cancelable: true, ...modifiers });
     input.dispatchEvent(event);
     assert.equal(event.defaultPrevented, false);
   }
-  assert.equal(messages.length, 2);
-  assert.equal(input.value, "First line\nSecond line");
+  assert.equal(submit.mock.callCount(), 2);
+  assert.equal(input.value, draft);
 });
 
 test("Chat Input Disabling Preserves The Draft And Clearing Reuses The Form", (context) => {
-  const messages: string[] = [];
-  const chatInput = new ChatInput(
-    document.createElement("div"),
-    chatInputModelSelection,
-    (message) => messages.push(message),
-    () => {}
-  );
-  document.body.appendChild(chatInput.getMount());
-  context.after(() => chatInput.getMount().remove());
-  const form = chatInput.getMount().querySelector<HTMLFormElement>("form")!;
+  const { app, mount, session } = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
+  const submit = context.mock.method(session, "submitMessage", async function* () {});
+  document.body.appendChild(mount);
+  context.after(() => mount.remove());
+  const { chatSnapshot } = app.contentState;
+  const form = mount.querySelector<HTMLFormElement>("form")!;
   const input = form.querySelector<HTMLTextAreaElement>("textarea")!;
   const send = form.querySelector<HTMLButtonElement>("#chat-send")!;
   input.value = "Keep this\ndraft";
 
-  chatInput.updateState({ type: "set_disabled", disabled: true });
+  chatSnapshot.set({ ...chatSnapshot.get(), canSubmit: false });
   assert.equal(input.disabled, true);
   assert.equal(send.disabled, true);
   send.click();
   form.requestSubmit();
-  assert.deepEqual(messages, []);
+  assert.equal(submit.mock.callCount(), 0);
   assert.equal(input.value, "Keep this\ndraft");
 
-  chatInput.updateState({ type: "set_disabled", disabled: false });
+  chatSnapshot.set({ ...chatSnapshot.get(), canSubmit: true });
   assert.equal(input.disabled, false);
   assert.equal(send.disabled, false);
   send.click();
-  assert.deepEqual(messages, ["Keep this\ndraft"]);
-
-  chatInput.updateState({ type: "clear" });
+  assert.deepEqual(submit.mock.calls.map(call => call.arguments[0]), ["Keep this\ndraft"]);
   assert.equal(input.value, "");
-  assert.equal(chatInput.getMount().querySelector("form"), form);
+  assert.equal(mount.querySelector("form"), form);
 });
 
 test("ChatSession Streams Detached Snapshots Without A DOM", async (context) => {
@@ -954,7 +905,7 @@ async function collectSessionUpdates(
 
 test("Native Model Select Retains Selection Through Review And Clear", async (context) => {
   const chatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
-  const mount = chatWindow.getMount();
+  const mount = chatWindow.mount;
   document.body.appendChild(mount);
   context.after(() => mount.remove());
   const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
@@ -975,17 +926,18 @@ test("Native Model Select Retains Selection Through Review And Clear", async (co
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
   assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
 
-  configChatControls(mount, { canSubmit: false, canReview: true }, chatWindow["chatInput"]);
-  assert.equal(chatWindow["chatInput"].getMount().hidden, true);
+  const { chatSnapshot } = chatWindow.app.contentState;
+  chatSnapshot.set({ ...chatSnapshot.get(), canSubmit: false, canReview: true });
+  assert.equal(mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, true);
   assert.equal(mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden, false);
   assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
-  await chatWindow.updateState({ type: "clear" });
+  await runChatButtonForTest(chatWindow, "#chat-clear");
   assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
-  assert.equal(chatWindow["chatInput"].getMount().hidden, false);
+  assert.equal(mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, false);
 
   const newChatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
   assert.equal(
-    newChatWindow.getMount().querySelector<HTMLSelectElement>("#chat-model")!.value,
+    newChatWindow.mount.querySelector<HTMLSelectElement>("#chat-model")!.value,
     "openai/gpt-6.1-sol:exacto"
   );
 });
@@ -1009,7 +961,7 @@ test("Selecting A Model In Chat Sends It With The Next Main Request", async () =
   });
 
   try {
-    const mount = chatWindow.getMount();
+    const mount = chatWindow.mount;
     const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
     select.value = "openai/gpt-6-sol:exacto";
     select.dispatchEvent(new window.Event("change", { bubbles: true }));
@@ -1026,7 +978,12 @@ test("Selecting A Model In Chat Sends It With The Next Main Request", async () =
 test("Chat Input Caps And Shrinks Its Height Using Supplied Layout Measurements", () => {
   const mount = document.createElement("div");
   document.body.appendChild(mount);
-  const chatInput = new ChatInput(mount, chatInputModelSelection, () => {}, () => {});
+  mount.innerHTML = chatPageHtml;
+  const chatInput = new ChatInput(
+    mount.querySelector<HTMLElement>(".chat-input-mount")!,
+    mount.querySelector<HTMLElement>("#chat-window")!,
+    createTaskpaneApp()
+  );
   const input = mount.querySelector<HTMLTextAreaElement>("textarea")!;
   // jsdom supplies no layout; simulate measurements to check sizing decisions.
   input.style.setProperty("--chat-input-min-height", "34px");
@@ -1037,11 +994,11 @@ test("Chat Input Caps And Shrinks Its Height Using Supplied Layout Measurements"
   Object.defineProperty(input, "scrollHeight", { get: () => scrollHeight });
 
   try {
-    chatInput.updateState({ type: "panel_resized", maxHeight: 100 });
+    chatInput.updateUIState({ type: "panel_resized", maxHeight: 100 });
     assert.equal(input.style.height, "100px");
     assert.equal(input.style.overflowY, "auto");
 
-    chatInput.updateState({ type: "panel_resized", maxHeight: 200 });
+    chatInput.updateUIState({ type: "panel_resized", maxHeight: 200 });
     assert.equal(input.style.height, "142px");
     assert.equal(input.style.overflowY, "hidden");
 
@@ -1051,10 +1008,10 @@ test("Chat Input Caps And Shrinks Its Height Using Supplied Layout Measurements"
 
     // Even when the placeholder wraps, an empty draft stays at one line.
     scrollHeight = 80;
-    chatInput.updateState({ type: "clear" });
+    chatInput.updateUIState({ type: "clear" });
     assert.equal(input.style.height, "34px");
 
-    chatInput.updateState({ type: "panel_resized", maxHeight: 20 });
+    chatInput.updateUIState({ type: "panel_resized", maxHeight: 20 });
     assert.equal(input.style.height, "20px");
     assert.equal(input.style.minHeight, "20px");
   } finally {
@@ -1065,17 +1022,17 @@ test("Chat Input Caps And Shrinks Its Height Using Supplied Layout Measurements"
 test("Chat Window Retains Its Draft On Clear And Captures Multiline Submission Before Clearing", async () => {
   const workbook = createWorkbook();
   const chatWindow = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
-  const form = chatWindow.getMount().querySelector<HTMLFormElement>("form")!;
+  const form = chatWindow.mount.querySelector<HTMLFormElement>("form")!;
   const input = form.querySelector<HTMLTextAreaElement>("textarea")!;
   const send = form.querySelector<HTMLButtonElement>("#chat-send")!;
-  const clear = chatWindow.getMount().querySelector<HTMLButtonElement>("#chat-clear")!;
-  const reviewButtons = Array.from(chatWindow.getMount().querySelectorAll(".chat-diff-action"));
+  const clear = chatWindow.mount.querySelector<HTMLButtonElement>("#chat-clear")!;
+  const reviewButtons = Array.from(chatWindow.mount.querySelectorAll(".chat-diff-action"));
   const draft = "Make all column headers lower case.\nKeep the remaining cells unchanged.";
   input.value = draft;
   clear.click();
   assert.equal(form.contains(clear), false);
   assert.equal(input.value, draft);
-  assert.equal(chatWindow.getMount().querySelector("form"), form);
+  assert.equal(chatWindow.mount.querySelector("form"), form);
 
   const mocks = installMocks();
   try {
@@ -1100,18 +1057,18 @@ test("Chat Window Retains Its Draft On Clear And Captures Multiline Submission B
       )
     );
 
-    await chatWindow.updateState({ type: "clear" });
+    await runChatButtonForTest(chatWindow, "#chat-clear");
     reviewButtons.forEach((button, index) => {
-      assert.equal(chatWindow.getMount().querySelectorAll(".chat-diff-action")[index], button);
+      assert.equal(chatWindow.mount.querySelectorAll(".chat-diff-action")[index], button);
     });
     assert.equal(
-      chatWindow.getMount().querySelector<HTMLElement>(".chat-review-footer")!.hidden,
+      chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
       true
     );
     assert.equal(input.disabled, false);
     assert.equal(send.disabled, false);
-    assert.equal(chatWindow.getMount().querySelector(".chat-scope")!.textContent, "Active worksheet");
-    assert.equal(chatWindow.getMount().querySelector("form"), form);
+    assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+    assert.equal(chatWindow.mount.querySelector("form"), form);
   } finally {
     await waitForBackgroundWork();
     mocks.restore();
@@ -1144,23 +1101,20 @@ test("Model Proposed Updates Are Reflected In The Generated Diff Sheet", async (
   }
 });
 
-test("Review Footer Replaces The Composer And Preserves Control Bindings And Drafts", (context) => {
-  const mount = document.createElement("div");
+test("Review Footer Replaces The Composer And Preserves Control Bindings And Drafts", async (context) => {
+  const { app, mount, session } = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
+  const { chatSnapshot } = app.contentState;
   const actions: string[] = [];
-  const handlers: ChatWindowDomHandlers = {
-    onClear: () => actions.push("clear"),
-    onSubmit: () => actions.push("submit"),
-    onModelSelected: () => actions.push("model"),
-    onAccept: () => actions.push("accept"),
-    onReject: () => actions.push("reject"),
-    onRestore: (id) => actions.push(`restore ${id}`),
-  };
-  const chatInput = new ChatInput(createInitialDom(mount, handlers).chatInputMount, chatInputModelSelection, handlers.onSubmit, handlers.onModelSelected);
+  context.mock.method(session, "acceptPendingDiff", async function* () { actions.push("accept"); });
+  context.mock.method(session, "rejectPendingDiff", async function* () { actions.push("reject"); });
+  context.mock.method(session, "restoreToPoint", async function* (id) { actions.push(`restore ${id}`); });
+  const resetChat = session.resetChat.bind(session);
+  context.mock.method(session, "resetChat", () => { actions.push("clear"); resetChat(); });
   document.body.appendChild(mount);
   context.after(() => mount.remove());
   const form = mount.querySelector("form")!;
   const input = mount.querySelector("textarea")!;
-  const chatInputMount = chatInput.getMount();
+  const chatInputMount = mount.querySelector<HTMLElement>(".chat-input-mount")!;
   const footer = mount.querySelector<HTMLElement>(".chat-review-footer")!;
   const buttons = Array.from(footer.querySelectorAll<HTMLButtonElement>("button"));
   assert.equal(footer.hidden, true);
@@ -1168,10 +1122,9 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
     { kind: "restore", restorePointId: 7, workflowId: 1 },
   ];
   input.value = "Keep this\nunsent draft";
-  updateReviewWarning(mount, "Diff <2>");
+  chatSnapshot.set({ ...chatSnapshot.get(), reviewSheetName: "Diff <2>" });
   assert.equal(footer.hidden, true);
-  configChatControls(mount, { canSubmit: false, canReview: true }, chatInput);
-  renderChatTranscript(mount, entries, handlers);
+  chatSnapshot.set({ ...chatSnapshot.get(), transcript: entries, canSubmit: false, canReview: true });
 
   assert.equal(chatInputMount.hidden, true);
   assert.equal(footer.hidden, false);
@@ -1181,20 +1134,22 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   assert.equal(form.contains(footer), false);
   assert.equal(mount.querySelector(".chat-scope .chat-sheet-name")!.textContent, "Diff <2>");
   buttons[0].focus();
-  renderChatTranscript(mount, [], handlers);
+  chatSnapshot.set({ ...chatSnapshot.get(), transcript: [] });
   assert.equal(document.activeElement, buttons[0]);
   assert.equal(footer.hidden, false);
   assert.equal(input.disabled, true);
   assert.equal(mount.querySelector(".chat-scope .chat-sheet-name")!.textContent, "Diff <2>");
-  renderChatTranscript(mount, entries, handlers);
-  footer.querySelector<HTMLButtonElement>("button")!.click();
-  footer.querySelectorAll<HTMLButtonElement>("button")[1].click();
-  mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
+  await runChatButtonForTest({ app, mount, session }, "#chat-accept");
+  await runChatButtonForTest({ app, mount, session }, "#chat-reject");
+  chatSnapshot.set({ ...chatSnapshot.get(), transcript: entries, canRestore: true });
+  await runChatButtonForTest({ app, mount, session }, ".chat-message-restore");
   assert.deepEqual(actions, ["accept", "reject", "restore 7"]);
 
-  configChatControls(mount, { canSubmit: false, canReview: false }, chatInput);
-  entries.push({ kind: "working", source: "system", text: "Processing...", workflowId: 2 });
-  renderChatTranscript(mount, entries, handlers, false);
+  chatSnapshot.set({
+    ...chatSnapshot.get(),
+    transcript: [...entries, { kind: "working", source: "system", text: "Processing...", workflowId: 2 }],
+    canRestore: false, canSubmit: false, canReview: false, reviewSheetName: "Diff <2>",
+  });
   assert.equal(footer.hidden, true);
   assert.equal(chatInputMount.hidden, false);
   assert.equal(input.disabled, true);
@@ -1209,7 +1164,6 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   mount.querySelector<HTMLButtonElement>("#chat-clear")!.click();
   assert.deepEqual(actions, ["accept", "reject", "restore 7", "clear"]);
 
-  updateReviewWarning(mount, "Diff <3>");
   for (const state of [
     "pending_edit_preprocessed",
     "pending_edit",
@@ -1218,8 +1172,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
     "answered",
   ] as const) {
     const pending = state === "pending_edit" || state === "pending_edit_preprocessed";
-    configChatControls(mount, { canSubmit: !pending, canReview: pending }, chatInput);
-    renderChatTranscript(mount, [], handlers);
+    chatSnapshot.set({ ...chatSnapshot.get(), transcript: [], canSubmit: !pending, canReview: pending, reviewSheetName: "Diff <3>" });
     assert.equal(footer.hidden, !pending);
     assert.equal(chatInputMount.hidden, pending);
     assert.equal(input.disabled, pending);
@@ -1245,20 +1198,13 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   assert.equal(input.disabled, false);
   assert.equal(input.value, "Keep this\nunsent draft");
   assert.equal(mount.querySelector("form"), form);
-  updateReviewWarning(mount, undefined);
+  chatSnapshot.set({ ...chatSnapshot.get(), reviewSheetName: undefined });
   assert.equal(mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
 });
 
 test("Inference Cards Render Structured Fields And Confidence Without Interpreting HTML", () => {
   const chatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
-  const handlers: ChatWindowDomHandlers = {
-    onClear() {},
-    onSubmit() {},
-    onModelSelected() {},
-    onAccept() {},
-    onReject() {},
-    onRestore() {},
-  };
+  const handlers = { onRestore() {} };
   const plan: FormulaInferencePlan = {
     shouldInferFormulas: true,
     confidence: "high",
@@ -1275,11 +1221,11 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
   };
   for (const confidence of ["low", "medium", "high"] as const) {
     renderChatTranscript(
-      chatWindow.getMount(),
+      chatWindow.mount,
       [{ kind: "formula_inference", workflowId: 1, plan: { ...plan, confidence } }],
       handlers
     );
-    const message = chatWindow.getMount().querySelector(".chat-formula-inference")!;
+    const message = chatWindow.mount.querySelector(".chat-formula-inference")!;
     assert.equal(
       message.querySelectorAll(".chat-confidence-bar.filled").length,
       { low: 1, medium: 2, high: 3 }[confidence]
@@ -1300,7 +1246,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
     assert.equal(message.querySelector("img, script, b"), null);
   }
   renderChatTranscript(
-    chatWindow.getMount(),
+    chatWindow.mount,
     [
       {
         kind: "formula_inference",
@@ -1317,12 +1263,12 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
     ],
     handlers
   );
-  assert.equal(chatWindow.getMount().querySelectorAll(".chat-inference-card").length, 0);
-  assert.ok(chatWindow.getMount().textContent.includes("Not required"));
-  assert.equal(chatWindow.getMount().querySelector(".chat-edit-decision, script"), null);
-  assert.equal(chatWindow.getMount().querySelector(".human .chat-message-source"), null);
+  assert.equal(chatWindow.mount.querySelectorAll(".chat-inference-card").length, 0);
+  assert.ok(chatWindow.mount.textContent.includes("Not required"));
+  assert.equal(chatWindow.mount.querySelector(".chat-edit-decision, script"), null);
+  assert.equal(chatWindow.mount.querySelector(".human .chat-message-source"), null);
   assert.equal(
-    chatWindow.getMount().querySelector(".human .chat-message-text")!.textContent,
+    chatWindow.mount.querySelector(".human .chat-message-text")!.textContent,
     "<b>My draft</b>\nSecond line"
   );
 });
@@ -1340,20 +1286,20 @@ test("Review Decisions Keep Worksheet Effects And The Existing Restore Boundary"
     });
     try {
       await submitChatMessageForTest(chatWindow, "Lowercase the headers.");
-      const footer = chatWindow.getMount().querySelector<HTMLElement>(".chat-review-footer")!;
+      const footer = chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!;
       const buttons = Array.from(footer.querySelectorAll("button"));
       footer.querySelectorAll<HTMLButtonElement>("button")[decision === "accept" ? 0 : 1].click();
       assert.equal(
-        chatWindow.getMount().querySelector<HTMLTextAreaElement>("textarea")!.disabled,
+        chatWindow.mount.querySelector<HTMLTextAreaElement>("textarea")!.disabled,
         true
       );
       await waitForBackgroundWork();
       assert.equal(footer.hidden, true);
       assert.equal(workbook.getActiveSheetName(), "Sheet1");
       assert.throws(() => workbook.getSheet("Diff 1"));
-      assert.equal(chatWindow.getMount().querySelectorAll(".chat-edit-decision").length, 1);
+      assert.equal(chatWindow.mount.querySelectorAll(".chat-edit-decision").length, 1);
       assert.equal(
-        chatWindow.getMount().querySelector(".chat-edit-decision .chat-sheet-name")!.textContent,
+        chatWindow.mount.querySelector(".chat-edit-decision .chat-sheet-name")!.textContent,
         "Sheet1"
       );
       const chatState = getChatStateForTest(chatWindow);
@@ -1371,27 +1317,26 @@ test("Review Decisions Keep Worksheet Effects And The Existing Restore Boundary"
         const restoreIndex = chatState.transcript.findIndex((entry) => entry.kind === "restore");
         assert.equal(restoreIndex, 1);
         assert.ok(
-          chatWindow
-            .getMount()
+          chatWindow.mount
             .querySelector(".chat-restore-divider")!
             .nextElementSibling!.classList.contains("human")
         );
         await submitChatMessageForTest(chatWindow, "Another edit.");
         assert.equal(footer.hidden, false);
-        chatWindow.getMount().querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
+        chatWindow.mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
         await waitForBackgroundWork();
         assert.equal(footer.hidden, true);
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
-        assert.equal(chatWindow.getMount().querySelector(".chat-edit-decision"), null);
+        assert.equal(chatWindow.mount.querySelector(".chat-edit-decision"), null);
         assert.equal(getChatStateForTest(chatWindow).transcript.length, 1);
-        assert.equal(chatWindow.getMount().querySelector(".chat-scope")!.textContent, "Active worksheet");
+        assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
         buttons.forEach((button, index) => {
           assert.equal(footer.querySelectorAll("button")[index], button);
         });
       } else if (decision === "reject") {
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
         assert.equal(mocks.requests.length, 1);
-        assert.equal(chatWindow.getMount().querySelector(".chat-message-restore"), null);
+        assert.equal(chatWindow.mount.querySelector(".chat-message-restore"), null);
       }
     } finally {
       await waitForBackgroundWork();
@@ -1428,43 +1373,43 @@ test("Preprocessing Keeps One Structured Plan Through Decisions And Later Restor
     const workbook = createWorkbook();
     const chatWindow = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
     const mocks = installMocks((request) => {
-      assert.equal(chatWindow.getMount().querySelector(".chat-scope")!.textContent, "Active worksheet");
-      assert.equal(chatWindow.getMount().querySelector("textarea")!.disabled, true);
+      assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+      assert.equal(chatWindow.mount.querySelector("textarea")!.disabled, true);
       assert.equal(
-        chatWindow.getMount().querySelector<HTMLElement>(".chat-review-footer")!.hidden,
+        chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
         true
       );
       return getOpenRouterResponseBody(request);
     });
     try {
-      for await (const _update of runPreprocessWorkflow(chatWindow["session"]["state"], "Lowercase the headers.", 1)) {
-        await chatWindow.updateState({ type: "provider_changed" });
+      for await (const _update of runPreprocessWorkflow(chatWindow.session["state"], "Lowercase the headers.", 1)) {
+        chatWindow.app.contentState.chatSnapshot.set(chatWindow.session.getSessionSnapshot());
       }
       assert.equal(getChatStateForTest(chatWindow).workflowState, "pending_edit_preprocessed");
-      assert.equal(chatWindow.getMount().querySelectorAll(".chat-formula-inference").length, 1);
+      assert.equal(chatWindow.mount.querySelectorAll(".chat-formula-inference").length, 1);
       assert.equal(mocks.requests.length, 0);
-      const buttons = Array.from(chatWindow.getMount().querySelectorAll(".chat-diff-action"));
+      const buttons = Array.from(chatWindow.mount.querySelectorAll(".chat-diff-action"));
       const firstDiffName = getChatStateForTest(chatWindow).pendingEdit!.diffSheetName;
       assert.equal(
-        chatWindow.getMount().querySelector(".chat-scope .chat-sheet-name")!.textContent,
+        chatWindow.mount.querySelector(".chat-scope .chat-sheet-name")!.textContent,
         firstDiffName
       );
-      const review = chatWindow.updateState({ type: decision });
+      const review = runChatButtonForTest(chatWindow, decision === "accept_pending_diff" ? "#chat-accept" : "#chat-reject");
       assert.equal(
-        chatWindow.getMount().querySelector<HTMLElement>(".chat-review-footer")!.hidden,
+        chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
         true
       );
       await review;
       const chatState = getChatStateForTest(chatWindow);
       assert.equal(chatState.workflowState, "pending_edit");
       assert.equal(mocks.requests.length, 1);
-      assert.equal(chatWindow.getMount().querySelectorAll(".chat-diff-action").length, 2);
+      assert.equal(chatWindow.mount.querySelectorAll(".chat-diff-action").length, 2);
       buttons.forEach((button, index) => {
-        assert.equal(chatWindow.getMount().querySelectorAll(".chat-diff-action")[index], button);
+        assert.equal(chatWindow.mount.querySelectorAll(".chat-diff-action")[index], button);
       });
       assert.notEqual(chatState.pendingEdit!.diffSheetName, firstDiffName);
       assert.equal(
-        chatWindow.getMount().querySelector(".chat-scope .chat-sheet-name")!.textContent,
+        chatWindow.mount.querySelector(".chat-scope .chat-sheet-name")!.textContent,
         chatState.pendingEdit!.diffSheetName
       );
       assert.ok(chatState.transcript.every((entry) => entry.kind !== ("diff_review" as string)));
@@ -1473,25 +1418,24 @@ test("Preprocessing Keeps One Structured Plan Through Decisions And Later Restor
       assert.deepEqual(inference[0].plan, plan);
       const pendingWorkflowId = chatState.pendingEdit!.workflowId;
       assert.equal(inference[0].workflowId, pendingWorkflowId);
-      await chatWindow.updateState({ type: "reject_pending_diff" });
-      assert.equal(chatWindow.getMount().querySelectorAll(".chat-edit-decision").length, 2);
+      await runChatButtonForTest(chatWindow, "#chat-reject");
+      assert.equal(chatWindow.mount.querySelectorAll(".chat-edit-decision").length, 2);
       assert.equal(
-        chatWindow.getMount().querySelector<HTMLElement>(".chat-review-footer")!.hidden,
+        chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
         true
       );
       if (decision === "accept_pending_diff") {
         assert.ok(
-          chatWindow
-            .getMount()
+          chatWindow.mount
             .querySelector(".chat-restore-divider")!
             .nextElementSibling!.classList.contains("human")
         );
-        chatWindow.getMount().querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
+        chatWindow.mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
         await waitForBackgroundWork();
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
-        assert.equal(chatWindow.getMount().querySelector(".chat-formula-inference"), null);
+        assert.equal(chatWindow.mount.querySelector(".chat-formula-inference"), null);
       } else if (decision === "reject_pending_diff") {
-        assert.equal(chatWindow.getMount().querySelector(".chat-message-restore"), null);
+        assert.equal(chatWindow.mount.querySelector(".chat-message-restore"), null);
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
       }
     } finally {
@@ -1522,10 +1466,10 @@ test(
     let acceptance: Promise<void> | undefined;
     try {
       await submitChatMessageForTest(chatWindow, "Lowercase the headers.");
-      const mount = chatWindow.getMount();
+      const mount = chatWindow.mount;
       const footer = mount.querySelector<HTMLElement>(".chat-review-footer")!;
       const buttons = Array.from(footer.querySelectorAll<HTMLButtonElement>("button"));
-      acceptance = chatWindow.updateState({ type: "accept_pending_diff" });
+      acceptance = runChatButtonForTest(chatWindow, "#chat-accept");
       assert.equal(footer.hidden, true);
       await analysisStarted;
 
@@ -1590,9 +1534,9 @@ test("Review Warning Remains Until Worksheet Rejection Completes", async (contex
   let rejection: Promise<void> | undefined;
   try {
     await submitChatMessageForTest(chatWindow, "Lowercase the headers.");
-    const mount = chatWindow.getMount();
+    const mount = chatWindow.mount;
     const diffName = getChatStateForTest(chatWindow).pendingEdit!.diffSheetName;
-    rejection = chatWindow.updateState({ type: "reject_pending_diff" });
+    rejection = runChatButtonForTest(chatWindow, "#chat-reject");
     await waitForBackgroundWork();
     assert.equal(getChatStateForTest(chatWindow).workflowState, "pending_edit");
     assert.equal(mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden, true);
@@ -1618,20 +1562,20 @@ test("Failed Review Removes Footer Even When Pending Edit Data Remains", async (
   });
   try {
     await submitChatMessageForTest(chatWindow, "Lowercase the headers.");
-    await chatWindow.updateState({ type: "reject_pending_diff" });
+    await runChatButtonForTest(chatWindow, "#chat-reject");
     assert.equal(getChatStateForTest(chatWindow).workflowState, "errored");
     assert.ok(getChatStateForTest(chatWindow).pendingEdit);
     assert.equal(
-      chatWindow.getMount().querySelector<HTMLElement>(".chat-review-footer")!.hidden,
+      chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
       true
     );
-    assert.equal(chatWindow.getMount().querySelector<HTMLElement>(".chat-input-mount")!.hidden, false);
+    assert.equal(chatWindow.mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, false);
     assert.equal(
-      chatWindow.getMount().querySelector(".chat-scope")!.textContent,
+      chatWindow.mount.querySelector(".chat-scope")!.textContent,
       "Active worksheet"
     );
-    assert.equal(chatWindow.getMount().querySelector(".chat-edit-decision"), null);
-    assert.equal(chatWindow.getMount().querySelector("textarea")!.disabled, false);
+    assert.equal(chatWindow.mount.querySelector(".chat-edit-decision"), null);
+    assert.equal(chatWindow.mount.querySelector("textarea")!.disabled, false);
   } finally {
     await waitForBackgroundWork();
     mocks.restore();
@@ -2631,14 +2575,13 @@ function mockOpenRouterSignInForTest(context: TestContext, key: string) {
   return context.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ key })));
 }
 
-function createTaskpaneMenuForTest(context: TestContext) {
+function createTaskpaneMenuForTest(context: TestContext, mount = document.createElement("main")) {
   new OpenrouterKeyStore().set("signed-in-key");
-  const mount = document.createElement("main");
   document.body.appendChild(mount);
-  const taskpane = new TaskpaneComponent(mount);
-  context.after(async () => {
-    await taskpane.updateState({ type: "sign_out" });
+  const taskpane = initializeTaskpaneForTest(mount);
+  context.after(() => {
     mount.remove();
+    window.localStorage.removeItem("open-workbook-ai-openrouter-oauth-key");
   });
   // jsdom does not implement native popover methods; only sign-out integration is mocked.
   mount.querySelector<HTMLElement>("[popover]")!.hidePopover = () => {};
