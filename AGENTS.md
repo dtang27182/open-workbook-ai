@@ -2,8 +2,8 @@
 
 - Read `docs/developer/application-architecture.md` before making broad changes to module responsibilities, assistant workflows, or restore behavior.
 - Read `docs/developer/testing.md` before changing tests or the test architecture.
-- Before changing UI Component Architecture or UI component code, read `docs/developer/ui-component-architecture.md` as the authoritative component contract and behavior description.
-- Before making those changes, you must also read and understand `docs/developer/ui-component-architecture-implementation-guide.md`. Follow its guidance unless there is a good reason to deviate.
+- Before changing UI Component Architecture or UI component code, read `src/ui-component-library/ui-component-architecture.md` as the authoritative component contract and behavior description.
+- Before making those changes, also read `src/ui-component-library/ui-component-architecture-ui-spec-mapping.md`. Follow its guidance when implementing ai-coding-toolkit UI specs unless there is a good reason to deviate.
 
 ## Coding Style
 

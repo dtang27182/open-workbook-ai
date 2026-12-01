@@ -197,8 +197,8 @@ See [Testing](docs/developer/testing.md) for the testing approach and live integ
 ### Developer Documentation
 
 - [Application Architecture](docs/developer/application-architecture.md): module responsibilities, workflow transitions, and restore semantics.
-- [UI Component Architecture](docs/developer/ui-component-architecture.md): the component contract and event ownership.
-- [UI Component Architecture Implementation Guide](docs/developer/ui-component-architecture-implementation-guide.md): recommended component structure.
+- [UI Component Architecture](src/ui-component-library/ui-component-architecture.md) covers state ownership, page navigation, and rendering.
+- [UI Spec Mapping Guide](src/ui-component-library/ui-component-architecture-ui-spec-mapping.md) explains how to implement ai-coding-toolkit UI specs with the component library.
 - [Testing](docs/developer/testing.md): test setup, coverage boundaries, and contribution guidance.
 - [Production Hosting](docs/developer/production-hosting.md): project-maintained hosting and automatic GitHub-to-Cloudflare deployment.
 

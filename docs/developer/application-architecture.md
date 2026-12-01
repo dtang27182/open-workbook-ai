@@ -1,6 +1,6 @@
 # Application Architecture
 
-The Excel task pane uses [UI Component Architecture v2](./ui-component-architecture-v2.md).
+The Excel task pane uses [UI Component Architecture](../../src/ui-component-library/ui-component-architecture.md). The [UI spec mapping guide](../../src/ui-component-library/ui-component-architecture-ui-spec-mapping.md) explains how to implement ai-coding-toolkit UI specs with the component library.
 
 ## Module Responsibilities
 
