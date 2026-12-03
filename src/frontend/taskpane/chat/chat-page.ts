@@ -1,13 +1,17 @@
 /* global HTMLElement, HTMLButtonElement */
 
+import type { Component } from "../../../ui-component-library/component";
 import type { TaskpaneApp } from "../app";
 import { SignedInHeader } from "../signed-in-header/signed-in-header";
 import { ChatInput } from "./chat-input";
 import { renderChatTranscript, updateReviewWarning } from "./chat-window-dom";
 import html from "./chat-page.html?raw";
 
-export class ChatPage {
-  constructor(mount: HTMLElement, app: TaskpaneApp) {
+export class ChatPage implements Component {
+  constructor(
+    private readonly mount: HTMLElement,
+    app: TaskpaneApp
+  ) {
     mount.innerHTML = html;
     new SignedInHeader(mount, app, "chat_page");
     const panel = mount.querySelector<HTMLElement>("#chat-window")!;
@@ -43,5 +47,9 @@ export class ChatPage {
       composer.hidden = snapshot.canReview;
       footer.hidden = !snapshot.canReview;
     });
+  }
+
+  getMount(): HTMLElement {
+    return this.mount;
   }
 }
