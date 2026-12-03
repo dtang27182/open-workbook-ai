@@ -80,7 +80,7 @@ export type ChatSessionSnapshot = ReadonlySnapshot<{
   canRestore: boolean;
   pendingEdit?: PendingEdit;
   reviewSheetName?: string;
-  restorePoints: { id: number; sheetName: string }[];
+  restorePoints: { id: number; sheetName: string; acceptedAt: number }[];
   provider: ModelProvider | undefined;
   modelOptions: ChatModelOption[];
   selectedModelId: MainModelId | undefined;
@@ -186,7 +186,7 @@ export class ChatSession {
   }
 
   private startAction(action: ChatAction): AsyncIterable<ChatSessionSnapshot> {
-    // Expose busy state immediately so the UI can disable controls before its first await.
+    // The first yielded snapshot exposes the busy state before the workflow runs.
     this.actionRunning = true;
     return this.runAction(action);
   }

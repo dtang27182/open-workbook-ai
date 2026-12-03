@@ -33,9 +33,7 @@ export class ChatInput implements Component<ChatInputEvent> {
       if (app.contentState.chatSnapshot.get().canSubmit) {
         const message = this.input.value;
         this.updateUIState({ type: "clear" });
-        const updates = app.backend.chatSession.submitMessage(message);
-        app.contentState.chatSnapshot.set(app.backend.chatSession.getSessionSnapshot());
-        for await (const snapshot of updates) {
+        for await (const snapshot of app.backend.chatSession.submitMessage(message)) {
           app.contentState.chatSnapshot.set(snapshot);
         }
       }

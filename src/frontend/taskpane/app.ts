@@ -8,6 +8,7 @@ import { ChooseProviderPage } from "./auth/choose-provider-page";
 import { AddApiKeyPage } from "./auth/add-api-key-page";
 import { OpenRouterAuthPage } from "./auth/openrouter-auth-page";
 import { ChatPage } from "./chat/chat-page";
+import { RevisionsPage } from "./revisions/revisions-page";
 
 export type TaskpaneApp = ReturnType<typeof createTaskpaneApp>;
 
@@ -36,6 +37,9 @@ export function createTaskpaneApp(chatSession = new ChatSession()) {
       },
       chat_page: (mount: HTMLElement): ChatPage => {
         return new ChatPage(mount, app);
+      },
+      revisions_page: (mount: HTMLElement): RevisionsPage => {
+        return new RevisionsPage(mount, app);
       },
     },
   });

@@ -10,7 +10,7 @@ export type RestorePoint = {
 };
 
 export class RestoreManager {
-  private readonly restorePoints: RestorePoint[] = [];
+  private readonly restorePoints: (RestorePoint & { acceptedAt: number })[] = [];
   private readonly potentialRestorePoints = new Map<number, RestorePoint>();
   private nextRestorePointId = 1;
 
@@ -25,7 +25,10 @@ export class RestoreManager {
   }
 
   promotePotentialRestorePoint(workflowId: number): RestorePoint {
-    const restorePoint = this.potentialRestorePoints.get(workflowId)!;
+    const restorePoint = {
+      ...this.potentialRestorePoints.get(workflowId)!,
+      acceptedAt: Date.now(),
+    };
     this.potentialRestorePoints.delete(workflowId);
     this.restorePoints.push(restorePoint);
     return restorePoint;
@@ -39,8 +42,12 @@ export class RestoreManager {
     return this.restorePoints.find(({ id }) => id === restorePointId)!;
   }
 
-  getRestorePointSummaries(): { id: number; sheetName: string }[] {
-    return this.restorePoints.map((point) => ({ id: point.id, sheetName: point.sheet.name }));
+  getRestorePointSummaries() {
+    return this.restorePoints.map((point) => ({
+      id: point.id,
+      sheetName: point.sheet.name,
+      acceptedAt: point.acceptedAt,
+    }));
   }
 
   finalizeRestore(restorePointId: number): void {

@@ -1,12 +1,6 @@
 <section id="chat-page" class="chat-view">
-    <div id="chat-header" class="chat-header">
-        <div class="chat-heading">
-            <img class="chat-mark" src="/assets/icon-32.png" alt="" width="20" height="20" />
-            <h2>Open Workbook AI</h2>
-        </div>
-    </div>
-    <div id="account-menu-mount"></div>
-    <div id="chat-window" class="chat-window">
+    <header class="signed-in-header"></header>
+    <div id="chat-window" class="chat-window" role="region" aria-labelledby="chat-tab">
         <div class="provider-link-details">
             <span class="chat-scope">Active worksheet</span>
             <button id="chat-clear" class="btn btn-secondary btn-compact" type="button">Clear chat</button>

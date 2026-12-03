@@ -1,0 +1,51 @@
+.signed-in-header {
+  flex: 0 0 auto;
+}
+
+.chat-mark {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+
+.signed-in-navigation, .page-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.signed-in-navigation {
+  gap: 6px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.page-tabs button {
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.revision-count {
+  margin-left: 3px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-menu-mount {
+  margin: 0 0 4px auto;
+}

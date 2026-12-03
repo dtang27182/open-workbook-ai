@@ -6,13 +6,15 @@ A UI is a collection of input and output elements through which a person interac
 
 The UI consists of pages. Each page is a top-level component that fills the viewport when active. The component library’s `PageManager` handles navigation between pages. Each page is a plain JavaScript or TypeScript class that uses HTML templates and CSS for layout. Child components can own smaller parts of the page.
 
+For guidance on choosing child components and sharing them across pages, see the [implementation guide](./ui-component-architecture-implementation-guide.md).
+
 Pages draw the application data they display from **content state**. Components use **UI control state** to track the state of the interface itself, such as whether a modal is open.
 
 ## State and ownership
 
 **Content state** is the application data that determines the content shown to the user, such as the authenticated provider’s name or the messages in a chat transcript.
 
-Components use `updateUIState(event)` for local UI transitions and have direct access to shared content, backends, and navigation.
+Every component exposes its mount through `getMount()`. Components can implement the optional `updateUIState(event)` method for local UI transitions. All components have direct access to shared content, backends, and navigation.
 
 | State            | Owner           | Access                             |
 | ---------------- | --------------- | ---------------------------------- |

@@ -61,10 +61,7 @@ html, body {
 }
 
 .account-menu-overlay {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 2;
+  position: relative;
 }
 
 .account-menu-trigger {
@@ -89,7 +86,7 @@ html, body {
 
 .account-menu {
   position: fixed;
-  inset: 40px 10px auto auto;
+  inset: 84px 12px auto auto;
   margin: 0;
   width: 196px;
   padding: 4px;
@@ -97,6 +94,18 @@ html, body {
   border: 1px solid var(--stroke);
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+}
+
+@supports (top: anchor(bottom)) {
+  .account-menu-trigger {
+    anchor-name: --menu-trigger;
+  }
+
+  .account-menu {
+    position-anchor: --menu-trigger;
+    top: calc(anchor(bottom, 80px) + 4px);
+    right: anchor(right, 12px);
+  }
 }
 
 .account-menu:popover-open {

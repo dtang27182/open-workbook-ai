@@ -110,6 +110,7 @@ test("Task pane publishes chat actions and retains pages across provider changes
   const footer = host.querySelector<HTMLElement>(".chat-review-footer")!;
   input.value = "Lowercase the headers.";
   form.requestSubmit();
+  await waitForBusySnapshot(app);
   assert.equal(input.disabled, true);
   await waitForBackgroundWork();
   assert.equal(footer.hidden, false);
@@ -134,6 +135,73 @@ test("Task pane publishes chat actions and retains pages across provider changes
   assert.equal(host.querySelector<HTMLSelectElement>("#chat-model")!.options.length, 3);
   assert.equal(host.querySelector("#chat-input"), input);
   assert.equal(input.value, "Keep this draft");
+});
+
+test("Revisions shows the session timeline and returns to retained Chat after restoring", async (context) => {
+  const workbook = createWorkbook();
+  const chat = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
+  document.body.append(chat.mount);
+  context.after(() => chat.mount.remove());
+  const mocks = installMocks(request =>
+    (request.text as { format: { type: string } }).format.type === "text"
+      ? createOutputTextResponse("Updated analysis.")
+      : getOpenRouterResponseBody(request)
+  );
+  context.after(mocks.restore);
+  const click = (selector: string) => chat.mount.querySelector<HTMLButtonElement>(selector)!.click();
+  const badge = () => chat.mount.querySelector(".revision-count")!.textContent;
+  const restoreTimes = () => Array.from(
+    chat.mount.querySelectorAll<HTMLTimeElement>(".revision-row time"),
+    time => time.dateTime
+  );
+  const input = chat.mount.querySelector<HTMLTextAreaElement>("textarea")!;
+  const chatMenu = chat.mount.querySelector("[popover]");
+  assert.equal(badge(), "0");
+  click("#revisions-tab");
+  const emptyMessage = chat.mount.querySelector<HTMLElement>(".revisions-empty")!;
+  assert.equal(emptyMessage.hidden, false);
+  assert.match(emptyMessage.textContent, /accept a worksheet edit in Chat/);
+  assert.notEqual(chat.mount.querySelector("[popover]"), chatMenu);
+  assert.equal(chat.mount.querySelectorAll(".revision-row").length, 0);
+  assert.equal(chat.mount.querySelector(".revision-restore"), null);
+  click("#chat-tab");
+  assert.equal(chat.mount.querySelector("textarea"), input);
+
+  let acceptedAt = Date.UTC(2026, 11, 2, 11, 5);
+  context.mock.method(Date, "now", () => acceptedAt);
+  const times: string[] = [];
+  for (const request of ["First edit", "Second edit", "Third edit"]) {
+    await submitChatMessageForTest(chat, request);
+    acceptedAt += 60000;
+    await runChatButtonForTest(chat, "#chat-accept");
+    times.unshift(new Date(acceptedAt).toISOString());
+  }
+  input.value = "Keep this draft";
+  assert.equal(badge(), "3");
+  click("#revisions-tab");
+  assert.equal(badge(), "3");
+  assert.equal(emptyMessage.hidden, true);
+  assert.deepEqual(restoreTimes(), times);
+  assert.equal(chat.mount.querySelectorAll(".revision-restore").length, 3);
+  const middle = chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore")[1];
+  const restoring = middle.onclick!(new window.PointerEvent("click"));
+  await waitForBusySnapshot(chat.app);
+  assert.ok(chat.mount.querySelector("#revisions-page"));
+  assert.ok(Array.from(chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore")).every(button => button.disabled));
+  await restoring;
+  assert.equal(chat.mount.querySelector("textarea"), input);
+  assert.equal(input.value, "Keep this draft");
+  assert.match(chat.mount.querySelector("#chat-messages")!.textContent, /First edit/);
+  assert.doesNotMatch(chat.mount.querySelector("#chat-messages")!.textContent, /Second edit|Third edit/);
+  assert.equal(badge(), "1");
+  click("#revisions-tab");
+  assert.deepEqual(restoreTimes(), times.slice(2));
+  click("#chat-tab");
+  click("#chat-clear");
+  click("#revisions-tab");
+  assert.equal(badge(), "0");
+  assert.equal(emptyMessage.hidden, false);
+  assert.equal(chat.mount.querySelectorAll(".revision-row").length, 0);
 });
 
 test("Account Menu Closes Help Locally And Delegates Sign Out", (context) => {
@@ -1037,6 +1105,7 @@ test("Chat Window Retains Its Draft On Clear And Captures Multiline Submission B
   const mocks = installMocks();
   try {
     const submission = submitChatMessageForTest(chatWindow, draft);
+    await waitForBusySnapshot(chatWindow.app);
     assert.equal(input.value, "");
     assert.equal(input.disabled, true);
     assert.equal(send.disabled, true);
@@ -1395,6 +1464,7 @@ test("Preprocessing Keeps One Structured Plan Through Decisions And Later Restor
         firstDiffName
       );
       const review = runChatButtonForTest(chatWindow, decision === "accept_pending_diff" ? "#chat-accept" : "#chat-reject");
+      await waitForBusySnapshot(chatWindow.app);
       assert.equal(
         chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
         true
@@ -1470,6 +1540,7 @@ test(
       const footer = mount.querySelector<HTMLElement>(".chat-review-footer")!;
       const buttons = Array.from(footer.querySelectorAll<HTMLButtonElement>("button"));
       acceptance = runChatButtonForTest(chatWindow, "#chat-accept");
+      await waitForBusySnapshot(chatWindow.app);
       assert.equal(footer.hidden, true);
       await analysisStarted;
 
@@ -2540,6 +2611,16 @@ function getOpenRouterResponseBody(requestBody: OpenRouterRequestBody) {
 function isPreprocessRequest(requestBody: OpenRouterRequestBody) {
   const input = JSON.parse(requestBody.input.at(-1)!.content);
   return input.userRequest === "Preprocess worksheet formulas.";
+}
+
+async function waitForBusySnapshot(app: ReturnType<typeof createTaskpaneApp>): Promise<void> {
+  let unsubscribe: () => void;
+  await new Promise<void>((resolve) => {
+    unsubscribe = app.contentState.chatSnapshot.subscribe(snapshot => {
+      if (snapshot.actionRunning) resolve();
+    });
+  });
+  unsubscribe!();
 }
 
 async function waitForBackgroundWork() {
