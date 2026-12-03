@@ -137,8 +137,11 @@ test("Task pane publishes chat actions and retains pages across provider changes
   assert.equal(input.value, "Keep this draft");
 });
 
-test("Revisions shows the session timeline and returns to retained Chat after restoring", async (context) => {
-  const workbook = createWorkbook();
+test("Revisions confirms worksheet undo and returns to retained Chat after restoring", async (context) => {
+  const workbook = createExcelTestWorkbook({
+    activeSheetName: "Sheet1",
+    sheets: { Sheet1: { formulas: sheetFormulas }, Sheet2: { formulas: sheetFormulas } },
+  });
   const chat = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
   document.body.append(chat.mount);
   context.after(() => chat.mount.remove());
@@ -151,7 +154,7 @@ test("Revisions shows the session timeline and returns to retained Chat after re
   const click = (selector: string) => chat.mount.querySelector<HTMLButtonElement>(selector)!.click();
   const badge = () => chat.mount.querySelector(".revision-count")!.textContent;
   const restoreTimes = () => Array.from(
-    chat.mount.querySelectorAll<HTMLTimeElement>(".revision-row time"),
+    chat.mount.querySelectorAll<HTMLTimeElement>(".revision-heading time"),
     time => time.dateTime
   );
   const input = chat.mount.querySelector<HTMLTextAreaElement>("textarea")!;
@@ -160,7 +163,7 @@ test("Revisions shows the session timeline and returns to retained Chat after re
   click("#revisions-tab");
   const emptyMessage = chat.mount.querySelector<HTMLElement>(".revisions-empty")!;
   assert.equal(emptyMessage.hidden, false);
-  assert.match(emptyMessage.textContent, /accept a worksheet edit in Chat/);
+  assert.match(emptyMessage.textContent, /accept worksheet edits/);
   assert.notEqual(chat.mount.querySelector("[popover]"), chatMenu);
   assert.equal(chat.mount.querySelectorAll(".revision-row").length, 0);
   assert.equal(chat.mount.querySelector(".revision-restore"), null);
@@ -170,32 +173,93 @@ test("Revisions shows the session timeline and returns to retained Chat after re
   let acceptedAt = Date.UTC(2026, 11, 2, 11, 5);
   context.mock.method(Date, "now", () => acceptedAt);
   const times: string[] = [];
-  for (const request of ["First edit", "Second edit", "Third edit"]) {
+  for (const [request, sheet] of [
+    ["First edit", "Sheet2"],
+    ["Second edit", "Sheet1"],
+    ["Third edit", "Sheet2"],
+    ["Fourth edit", "Sheet1"],
+  ]) {
+    workbook.worksheets.activateSheet(sheet);
     await submitChatMessageForTest(chat, request);
     acceptedAt += 60000;
     await runChatButtonForTest(chat, "#chat-accept");
     times.unshift(new Date(acceptedAt).toISOString());
   }
   input.value = "Keep this draft";
-  assert.equal(badge(), "3");
+  assert.equal(badge(), "4");
+  const chatDividers = Array.from(chat.mount.querySelectorAll<HTMLElement>(".chat-restore-divider"));
+  assert.deepEqual(chatDividers.map(divider =>
+    divider.querySelector(".chat-message-restore")!.textContent
+  ), ["Undo", "Undo", "Undo", "Undo"]);
+  assert.match(chatDividers[1].querySelector(".chat-restore-caption")!.textContent, /^Edit · /);
+  assert.match(chatDividers[1].nextElementSibling!.textContent, /Second edit/);
   click("#revisions-tab");
-  assert.equal(badge(), "3");
+  assert.equal(badge(), "4");
   assert.equal(emptyMessage.hidden, true);
   assert.deepEqual(restoreTimes(), times);
-  assert.equal(chat.mount.querySelectorAll(".revision-restore").length, 3);
-  const middle = chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore")[1];
-  const restoring = middle.onclick!(new window.PointerEvent("click"));
+  const undoButtons = Array.from(chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore"));
+  assert.deepEqual(undoButtons.map(button => button.textContent!.trim()), ["Undo", "Undo", "Undo", "Undo"]);
+  const newest = undoButtons[0];
+  const selected = undoButtons[2];
+  const newestCard = newest.closest(".revision-row")!.querySelector<HTMLElement>(".revision-confirmation")!;
+  const confirmation = selected.closest(".revision-row")!.querySelector<HTMLElement>(".revision-confirmation")!;
+  assert.equal(selected.title, "Restore to before this edit");
+  assert.equal(newestCard.hidden, true);
+  assert.equal(confirmation.hidden, true);
+  assert.equal(selected.getAttribute("aria-controls"), confirmation.id);
+  newest.click();
+  assert.match(newestCard.querySelector("h2")!.textContent, /Undo this edit\?/);
+  assert.equal(newestCard.querySelector<HTMLElement>(".revision-affected-edits")!.hidden, true);
+  assert.equal(newestCard.querySelector(".revision-confirm")!.textContent, "Undo");
+  assert.equal(newest.getAttribute("aria-expanded"), "true");
+  selected.click();
+  assert.equal(newestCard.hidden, false);
+  assert.equal(confirmation.hidden, false);
+  assert.equal(newest.getAttribute("aria-expanded"), "true");
+  assert.equal(selected.getAttribute("aria-expanded"), "true");
+  assert.match(confirmation.textContent, /Undo this edit\?/);
+  assert.match(confirmation.textContent, /Sheet1.*before/);
+  assert.match(confirmation.textContent, /Chat returns to the saved checkpoint/);
+  assert.match(confirmation.textContent, /entries are removed from revision history/);
+  assert.deepEqual(
+    Array.from(confirmation.querySelectorAll<HTMLTimeElement>(".revision-affected-edits time"), time => time.dateTime),
+    times.slice(0, 3)
+  );
+  assert.deepEqual(
+    Array.from(confirmation.querySelectorAll(".revision-affected-edits li span"), label => label.textContent),
+    ["Accepted worksheet edit", "Accepted worksheet edit", "Accepted worksheet edit"]
+  );
+  confirmation.querySelector<HTMLButtonElement>(".revision-cancel")!.click();
+  assert.equal(confirmation.hidden, true);
+  assert.equal(selected.getAttribute("aria-expanded"), "false");
+  assert.equal(newestCard.hidden, false);
+  assert.equal(document.activeElement, selected);
+  selected.click();
+  document.activeElement!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(confirmation.hidden, true);
+  assert.equal(newestCard.hidden, false);
+  assert.equal(document.activeElement, selected);
+  assert.equal(badge(), "4");
+  assert.deepEqual(workbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+
+  selected.click();
+  const confirm = confirmation.querySelector<HTMLButtonElement>(".revision-confirm")!;
+  assert.equal(confirm.textContent, "Undo");
+  const restoring = confirm.onclick!(new window.PointerEvent("click"));
   await waitForBusySnapshot(chat.app);
   assert.ok(chat.mount.querySelector("#revisions-page"));
+  assert.equal(chat.mount.querySelector(".revision-confirmation:not([hidden])"), null);
   assert.ok(Array.from(chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore")).every(button => button.disabled));
   await restoring;
   assert.equal(chat.mount.querySelector("textarea"), input);
   assert.equal(input.value, "Keep this draft");
+  assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
+  assert.deepEqual(workbook.getSheet("Sheet2").formulas[0], ["product", "units"]);
   assert.match(chat.mount.querySelector("#chat-messages")!.textContent, /First edit/);
-  assert.doesNotMatch(chat.mount.querySelector("#chat-messages")!.textContent, /Second edit|Third edit/);
+  assert.doesNotMatch(chat.mount.querySelector("#chat-messages")!.textContent, /Second edit|Third edit|Fourth edit/);
   assert.equal(badge(), "1");
   click("#revisions-tab");
-  assert.deepEqual(restoreTimes(), times.slice(2));
+  assert.deepEqual(restoreTimes(), times.slice(3));
   click("#chat-tab");
   click("#chat-clear");
   click("#revisions-tab");
@@ -1193,7 +1257,13 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   input.value = "Keep this\nunsent draft";
   chatSnapshot.set({ ...chatSnapshot.get(), reviewSheetName: "Diff <2>" });
   assert.equal(footer.hidden, true);
-  chatSnapshot.set({ ...chatSnapshot.get(), transcript: entries, canSubmit: false, canReview: true });
+  chatSnapshot.set({
+    ...chatSnapshot.get(),
+    transcript: entries,
+    restorePoints: [{ id: 7, sheetName: "Sheet1", acceptedAt: Date.now() }],
+    canSubmit: false,
+    canReview: true,
+  });
 
   assert.equal(chatInputMount.hidden, true);
   assert.equal(footer.hidden, false);
@@ -1273,6 +1343,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
 
 test("Inference Cards Render Structured Fields And Confidence Without Interpreting HTML", () => {
   const chatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
+  const snapshot = chatWindow.app.contentState.chatSnapshot.get();
   const handlers = { onRestore() {} };
   const plan: FormulaInferencePlan = {
     shouldInferFormulas: true,
@@ -1291,7 +1362,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
   for (const confidence of ["low", "medium", "high"] as const) {
     renderChatTranscript(
       chatWindow.mount,
-      [{ kind: "formula_inference", workflowId: 1, plan: { ...plan, confidence } }],
+      { ...snapshot, transcript: [{ kind: "formula_inference", workflowId: 1, plan: { ...plan, confidence } }] },
       handlers
     );
     const message = chatWindow.mount.querySelector(".chat-formula-inference")!;
@@ -1316,7 +1387,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
   }
   renderChatTranscript(
     chatWindow.mount,
-    [
+    { ...snapshot, transcript: [
       {
         kind: "formula_inference",
         workflowId: 1,
@@ -1329,7 +1400,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
         text: "Accepted changes. **Confidence:** high\n\n<script>alert(1)</script>",
       },
       { kind: "message", source: "human", workflowId: 1, text: "<b>My draft</b>\nSecond line" },
-    ],
+    ] },
     handlers
   );
   assert.equal(chatWindow.mount.querySelectorAll(".chat-inference-card").length, 0);

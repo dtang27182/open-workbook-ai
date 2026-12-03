@@ -1,0 +1,55 @@
+.revision-confirmation {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+}
+
+.revision-confirmation h2,
+.revision-confirmation p,
+.revision-affected-edits {
+  margin: 0;
+}
+
+.revision-confirmation h2 {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.revision-affected-edits {
+  padding: 0;
+  list-style: none;
+}
+
+.revision-affected-edits li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.revision-affected-edits time {
+  font-family: var(--font-mono);
+}
+
+.revision-affected-edits li + li {
+  margin-top: 4px;
+}
+
+.revision-confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.revision-confirmation-actions .btn {
+  padding: 2px 7px;
+  font-size: 11.5px;
+  line-height: 16px;
+}

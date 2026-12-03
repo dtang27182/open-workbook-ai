@@ -6,24 +6,32 @@ import type {
   ChatFormulaInferenceTranscriptItem,
   ChatMessagePresentation,
   ChatMessageTranscriptItem,
+  ChatSessionSnapshot,
   ChatTranscriptEntry,
   ReadonlySnapshot,
 } from "../../../backend/chat-session/chat-session";
+import { formatRevisionTime } from "../revision-time";
 
 type RestoreHandler = { onRestore: (restorePointId: number) => void | Promise<void> };
 
 export function renderChatTranscript(
   mount: HTMLElement,
-  entries: ReadonlySnapshot<ChatTranscriptEntry[]>,
-  handlers: RestoreHandler,
-  canRestore = true
+  snapshot: Pick<ChatSessionSnapshot, "transcript" | "canRestore" | "restorePoints">,
+  handlers: RestoreHandler
 ): void {
   const messages = mount.querySelector<HTMLElement>("#chat-messages")!;
+  const restorePointsById = new Map(snapshot.restorePoints.map((point) => [point.id, point]));
 
   messages.innerHTML = "";
-  entries.forEach((entry) => {
+  snapshot.transcript.forEach((entry) => {
     if (entry.kind === "restore") {
-      messages.appendChild(createRestoreDivider(entry.restorePointId, !canRestore, handlers));
+      messages.appendChild(
+        createRestoreDivider(
+          restorePointsById.get(entry.restorePointId)!,
+          !snapshot.canRestore,
+          handlers
+        )
+      );
     } else if (entry.kind === "message") {
       messages.appendChild(createChatMessage(entry));
     } else if (entry.kind === "formula_inference") {
@@ -190,7 +198,7 @@ function createWorkingMessage(
 }
 
 function createRestoreDivider(
-  restorePointId: number,
+  point: ChatSessionSnapshot["restorePoints"][number],
   disabled: boolean,
   handlers: RestoreHandler
 ): HTMLElement {
@@ -202,13 +210,14 @@ function createRestoreDivider(
   divider.className = "chat-restore-divider";
   line.className = "chat-restore-line";
   caption.className = "chat-restore-caption";
-  caption.textContent = "Before this edit";
+  caption.textContent = `Edit · ${formatRevisionTime.format(point.acceptedAt)}`;
   restoreButton.className = "btn btn-secondary btn-compact chat-message-restore";
   restoreButton.type = "button";
   restoreButton.disabled = disabled;
-  restoreButton.textContent = "Restore";
+  restoreButton.textContent = "Undo";
+  restoreButton.title = "Restore to before this edit";
   restoreButton.onclick = () => {
-    return handlers.onRestore(restorePointId);
+    return handlers.onRestore(point.id);
   };
   divider.appendChild(line);
   divider.appendChild(caption);

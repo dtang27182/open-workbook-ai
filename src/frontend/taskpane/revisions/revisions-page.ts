@@ -1,37 +1,37 @@
-/* global HTMLElement, HTMLButtonElement, HTMLTemplateElement, HTMLTimeElement */
+/* global HTMLElement */
 
+import type { Component } from "../../../ui-component-library/component";
 import type { TaskpaneApp } from "../app";
 import { SignedInHeader } from "../signed-in-header/signed-in-header";
+import { RevisionRow } from "./revision-row";
 import html from "./revisions-page.html?raw";
 
-const formatTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-
-export class RevisionsPage {
-  constructor(mount: HTMLElement, app: TaskpaneApp) {
+export class RevisionsPage implements Component {
+  constructor(
+    private readonly mount: HTMLElement,
+    app: TaskpaneApp
+  ) {
     mount.innerHTML = html;
     new SignedInHeader(mount, app, "revisions_page");
     const emptyMessage = mount.querySelector<HTMLElement>(".revisions-empty")!;
     const timeline = mount.querySelector<HTMLElement>(".revision-timeline")!;
-    const template = mount.querySelector<HTMLTemplateElement>(".restore-point-template")!;
+    const onRestoreComplete = () => {
+      if (mount.parentElement) app.navigate("chat_page");
+    };
     app.contentState.chatSnapshot.subscribe((snapshot) => {
-      const rows = snapshot.restorePoints.map((point) => {
-        const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
-        const time = row.querySelector<HTMLTimeElement>("time")!;
-        time.dateTime = new Date(point.acceptedAt).toISOString();
-        time.textContent = formatTime.format(point.acceptedAt);
-        const restore = row.querySelector<HTMLButtonElement>("button")!;
-        restore.disabled = !snapshot.canRestore;
-        restore.onclick = async () => {
-          for await (const restoredSnapshot of app.backend.chatSession.restoreToPoint(point.id)) {
-            app.contentState.chatSnapshot.set(restoredSnapshot);
-          }
-          if (mount.parentElement) app.navigate("chat_page");
-        };
-        return row;
+      const points = [...snapshot.restorePoints].reverse();
+      const rows = points.map((_, index) => {
+        const rowMount = mount.ownerDocument.createElement("li");
+        new RevisionRow(rowMount, points, index, snapshot.canRestore, app, onRestoreComplete);
+        return rowMount;
       });
-      timeline.replaceChildren(...rows.reverse());
+      timeline.replaceChildren(...rows);
       timeline.hidden = rows.length === 0;
       emptyMessage.hidden = rows.length > 0;
     });
+  }
+
+  getMount(): HTMLElement {
+    return this.mount;
   }
 }

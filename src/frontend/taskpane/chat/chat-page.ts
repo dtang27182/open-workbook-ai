@@ -38,7 +38,7 @@ export class ChatPage {
     };
 
     app.contentState.chatSnapshot.subscribe((snapshot) => {
-      renderChatTranscript(panel, snapshot.transcript, restore, snapshot.canRestore);
+      renderChatTranscript(panel, snapshot, restore);
       updateReviewWarning(panel, snapshot.reviewSheetName);
       composer.hidden = snapshot.canReview;
       footer.hidden = !snapshot.canReview;

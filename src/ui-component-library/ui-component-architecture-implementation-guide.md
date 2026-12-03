@@ -4,9 +4,21 @@ Strongly prefer a child class that implements `Component` for each cohesive subs
 
 ## Choosing a component boundary
 
-- When several pages use the same subsection, share its component class. Each page provides a mount in its template and constructs its own instance. A helper that inserts the same HTML on several pages is a good candidate to turn into a component, especially when it also binds handlers or subscribes to content.
+- When several pages use the same subsection, share its component class. Each page constructs its own instance. A helper that inserts the same HTML on several pages is a good candidate to turn into a component, especially when it also binds handlers or subscribes to content.
 - A subsection used on a single page can also warrant a component. Look for controls that work together, such as a composer that owns the draft, handles input, and submits the message.
-- Let the page handle placement and construction. Let the child own its DOM, event handlers, and subscriptions. Keep a reference to the child when the parent needs to call it after construction.
+- Let the parent handle placement and construction. Let the child own its DOM, event handlers, and subscriptions. Keep a reference to the child when the parent needs to call it after construction.
+
+## Mounting a child component
+
+The parent creates a mount element for each child instance using `mount.ownerDocument.createElement()`, passes that element as the first constructor argument, and inserts it at the desired position. Choose the element to fit the parent’s markup. For example, `RevisionsPage` creates an `<li>` for each `RevisionRow` in its ordered list. Each row creates a `<section>` for its confirmation card. [RevisionsPage](../frontend/taskpane/revisions/revisions-page.ts) · [RevisionRow](../frontend/taskpane/revisions/revision-row.ts)
+
+```ts
+const confirmationMount = mount.ownerDocument.createElement("section");
+new RevisionConfirmation(confirmationMount, undo, points, index, app, onRestoreComplete);
+mount.append(confirmationMount);
+```
+
+The child stores the supplied element and returns it from `getMount()`. Its HTML template contains the mount’s contents. The constructor renders those contents directly into the mount, applies root classes and attributes to the mount itself, and queries its descendants to bind controls. [RevisionConfirmation](../frontend/taskpane/revisions/revision-confirmation.ts)
 
 ## Implementing a shared subsection
 
