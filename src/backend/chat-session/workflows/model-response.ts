@@ -62,6 +62,7 @@ export async function* processModelResponse(
       sourceSheetName: originalSheet.name,
       diffSheetName: diff.sheetName,
       workflowId,
+      editExplanation: response.reply.message,
     };
     state.chatState.workflowState = "pending_edit";
   }

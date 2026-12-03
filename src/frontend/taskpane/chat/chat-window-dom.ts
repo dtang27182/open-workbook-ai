@@ -1,7 +1,5 @@
 /* global document, HTMLElement */
 
-import DOMPurify from "dompurify";
-import { marked } from "marked";
 import type {
   ChatFormulaInferenceTranscriptItem,
   ChatMessagePresentation,
@@ -10,7 +8,7 @@ import type {
   ChatTranscriptEntry,
   ReadonlySnapshot,
 } from "../../../backend/chat-session/chat-session";
-import { formatRevisionTime } from "../revision-time";
+import { formatRevisionTime, renderMarkdown } from "../utils";
 
 type RestoreHandler = { onRestore: (restorePointId: number) => void | Promise<void> };
 
@@ -73,9 +71,7 @@ function createChatMessage(entry: ReadonlySnapshot<ChatMessageTranscriptItem>): 
       label.className = "chat-message-source";
       label.textContent = "Assistant";
       message.appendChild(label);
-      body.innerHTML = DOMPurify.sanitize(marked.parse(entry.text, { async: false }), {
-        USE_PROFILES: { html: true },
-      });
+      body.innerHTML = renderMarkdown(entry.text);
     }
     message.appendChild(body);
   } else if (entry.presentation.kind === "edit_decision") {

@@ -14,6 +14,7 @@ export type PendingEdit = {
   sourceSheetName: string;
   diffSheetName: string;
   workflowId: number;
+  editExplanation?: string;
 };
 
 export type ChatState = {

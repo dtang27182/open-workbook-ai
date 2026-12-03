@@ -3,7 +3,7 @@
 import type { ChatSessionSnapshot } from "../../../backend/chat-session/chat-session";
 import type { Component } from "../../../ui-component-library/component";
 import type { TaskpaneApp } from "../app";
-import { formatRevisionTime } from "../revision-time";
+import { formatRevisionTime, renderMarkdown } from "../utils";
 import html from "./revision-confirmation.html?raw";
 
 type RevisionConfirmationEvent = "open" | "close";
@@ -79,6 +79,9 @@ export class RevisionConfirmation implements Component<RevisionConfirmationEvent
           const editTime = edit.querySelector<HTMLTimeElement>("time")!;
           editTime.dateTime = new Date(affected.acceptedAt).toISOString();
           editTime.textContent = formatRevisionTime.format(affected.acceptedAt);
+          edit.querySelector<HTMLElement>(".revision-edit-explanation")!.innerHTML = renderMarkdown(
+            affected.editExplanation ?? "Accepted worksheet edit"
+          );
           this.affectedEdits.append(edit);
         }
       }

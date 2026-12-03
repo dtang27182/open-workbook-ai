@@ -3,7 +3,7 @@
 import type { ChatSessionSnapshot } from "../../../backend/chat-session/chat-session";
 import type { Component } from "../../../ui-component-library/component";
 import type { TaskpaneApp } from "../app";
-import { formatRevisionTime } from "../revision-time";
+import { formatRevisionTime, renderMarkdown } from "../utils";
 import { RevisionConfirmation } from "./revision-confirmation";
 import html from "./revision-row.html?raw";
 
@@ -19,10 +19,13 @@ export class RevisionRow implements Component {
     mount.classList.add("revision-row");
     mount.innerHTML = html;
 
-    const { acceptedAt } = points[index];
+    const { acceptedAt, editExplanation } = points[index];
     const time = mount.querySelector<HTMLTimeElement>("time")!;
     time.dateTime = new Date(acceptedAt).toISOString();
     time.textContent = formatRevisionTime.format(acceptedAt);
+    mount.querySelector<HTMLElement>(".revision-edit-explanation")!.innerHTML = renderMarkdown(
+      editExplanation ?? "Accepted worksheet edit"
+    );
     const undo = mount.querySelector<HTMLButtonElement>(".revision-restore")!;
     undo.disabled = !canRestore;
 

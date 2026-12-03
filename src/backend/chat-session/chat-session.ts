@@ -80,7 +80,7 @@ export type ChatSessionSnapshot = ReadonlySnapshot<{
   canRestore: boolean;
   pendingEdit?: PendingEdit;
   reviewSheetName?: string;
-  restorePoints: { id: number; sheetName: string; acceptedAt: number }[];
+  restorePoints: { id: number; sheetName: string; acceptedAt: number; editExplanation?: string }[];
   provider: ModelProvider | undefined;
   modelOptions: ChatModelOption[];
   selectedModelId: MainModelId | undefined;

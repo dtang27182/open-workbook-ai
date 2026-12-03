@@ -39,6 +39,23 @@
   font-family: var(--font-mono);
 }
 
+.revision-edit-explanation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.revision-edit-explanation > :first-child {
+  margin-top: 0;
+}
+
+.revision-edit-explanation > :last-child {
+  margin-bottom: 0;
+}
+
+.revision-edit-explanation :is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+}
+
 .revision-restore {
   display: inline-flex;
   align-items: center;

@@ -7,6 +7,7 @@ export type RestorePoint = {
   id: number;
   chatState: ChatState;
   sheet: SheetSnapshot;
+  editExplanation?: string;
 };
 
 export class RestoreManager {
@@ -24,10 +25,11 @@ export class RestoreManager {
     this.potentialRestorePoints.set(workflowId, restorePoint);
   }
 
-  promotePotentialRestorePoint(workflowId: number): RestorePoint {
+  promotePotentialRestorePoint(workflowId: number, editExplanation?: string): RestorePoint {
     const restorePoint = {
       ...this.potentialRestorePoints.get(workflowId)!,
       acceptedAt: Date.now(),
+      editExplanation,
     };
     this.potentialRestorePoints.delete(workflowId);
     this.restorePoints.push(restorePoint);
@@ -47,6 +49,7 @@ export class RestoreManager {
       id: point.id,
       sheetName: point.sheet.name,
       acceptedAt: point.acceptedAt,
+      editExplanation: point.editExplanation,
     }));
   }
 
@@ -85,6 +88,7 @@ export class RestoreManager {
       sourceSheetName: pendingEdit.sourceSheetName,
       diffSheetName: pendingEdit.diffSheetName,
       workflowId: pendingEdit.workflowId,
+      editExplanation: pendingEdit.editExplanation,
     };
   }
 

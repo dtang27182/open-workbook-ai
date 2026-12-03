@@ -148,7 +148,9 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
   const mocks = installMocks(request =>
     (request.text as { format: { type: string } }).format.type === "text"
       ? createOutputTextResponse("Updated analysis.")
-      : getOpenRouterResponseBody(request)
+      : createSpreadsheetEditResponse(
+          `Will apply **${JSON.parse(request.input.at(-1)!.content).userRequest}**.`
+        )
   );
   context.after(mocks.restore);
   const click = (selector: string) => chat.mount.querySelector<HTMLButtonElement>(selector)!.click();
@@ -197,6 +199,11 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
   assert.equal(badge(), "4");
   assert.equal(emptyMessage.hidden, true);
   assert.deepEqual(restoreTimes(), times);
+  const revisionExplanations = () => Array.from(
+    chat.mount.querySelectorAll(".revision-row > .revision-edit-explanation strong"),
+    explanation => explanation.textContent
+  );
+  assert.deepEqual(revisionExplanations(), ["Fourth edit", "Third edit", "Second edit", "First edit"]);
   const undoButtons = Array.from(chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore"));
   assert.deepEqual(undoButtons.map(button => button.textContent!.trim()), ["Undo", "Undo", "Undo", "Undo"]);
   const newest = undoButtons[0];
@@ -226,8 +233,8 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
     times.slice(0, 3)
   );
   assert.deepEqual(
-    Array.from(confirmation.querySelectorAll(".revision-affected-edits li span"), label => label.textContent),
-    ["Accepted worksheet edit", "Accepted worksheet edit", "Accepted worksheet edit"]
+    Array.from(confirmation.querySelectorAll(".revision-affected-edits .revision-edit-explanation strong"), label => label.textContent),
+    ["Fourth edit", "Third edit", "Second edit"]
   );
   confirmation.querySelector<HTMLButtonElement>(".revision-cancel")!.click();
   assert.equal(confirmation.hidden, true);
@@ -260,6 +267,7 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
   assert.equal(badge(), "1");
   click("#revisions-tab");
   assert.deepEqual(restoreTimes(), times.slice(3));
+  assert.deepEqual(revisionExplanations(), ["First edit"]);
   click("#chat-tab");
   click("#chat-clear");
   click("#revisions-tab");
@@ -2789,7 +2797,7 @@ function createNoEditResponse() {
   };
 }
 
-function createSpreadsheetEditResponse() {
+function createSpreadsheetEditResponse(editExplanation = "Lowercased the column headers.") {
   return {
     output: [
       {
@@ -2798,7 +2806,7 @@ function createSpreadsheetEditResponse() {
             type: "output_text",
             text: JSON.stringify({
               answer: null,
-              editExplanation: "Lowercased the column headers.",
+              editExplanation,
               createNewSheet: false,
               comparisonRanges: [],
               shouldEditSheet: true,

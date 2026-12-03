@@ -53,7 +53,10 @@ async function* finalize(
   pendingEdit: PendingEdit
 ): AsyncGenerator<void, RestorePoint> {
   const shouldContinueOriginalQuery = state.chatState.workflowState === "pending_edit_preprocessed";
-  const restorePoint = state.restoreManager.promotePotentialRestorePoint(pendingEdit.workflowId);
+  const restorePoint = state.restoreManager.promotePotentialRestorePoint(
+    pendingEdit.workflowId,
+    pendingEdit.editExplanation
+  );
   state.chatState.pendingEdit = undefined;
   state.chatState.workflowState = "answered";
 
