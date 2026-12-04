@@ -11,6 +11,28 @@ Strongly prefer a child class that implements `Component` for each cohesive subs
 - A subsection used on a single page can also warrant a component. Look for controls that work together, such as a composer that owns the draft, handles input, and submits the message.
 - Let the parent handle placement and construction. Let the child own its DOM, event handlers, and subscriptions. Keep a reference to the child when the parent needs to call it after construction.
 
+## Accessing the app
+
+Expose one typed, live `app` binding from the application module. Components import it and use `app.backend`, `app.contentState`, and `app.navigate()` directly in constructors, event handlers, and subscriptions. Do not pass the app through component constructors, introduce a getter, or capture a component-local copy.
+
+```ts
+import { app } from "../app";
+
+// In the component constructor:
+app.contentState.chatSnapshot.subscribe(snapshot => {
+  this.render(snapshot);
+});
+chatButton.onclick = () => app.navigate("chat_page");
+```
+
+Here, `render(snapshot)` represents the component's rendering logic. Use the application's actual content state and page names.
+
+The application module declares `export let app: App` and owns its assignment. Its creation function rejects a second initialization, constructs the app, assigns the binding, and returns the instance. Imported bindings cannot be reassigned by consumers; this protects the reference without freezing the app's content state or backend objects. See [task-pane app initialization](../frontend/taskpane/app.ts).
+
+Register page factories without constructing components. Assign `app` before calling `app.initialize()`, which constructs the pages and their children. Components must not read the binding at module evaluation time. This ordering also allows the application module and component modules to import each other.
+
+For tests that need separate apps, isolate the application and component module graph per fixture. Each graph has its own initialize-once binding, so concurrent asynchronous actions and children constructed later use the correct app. Do not replace a shared binding between tests or add a production reset API. The [test runner](../../tests/run-tests.mjs) builds the task-pane test entry once as an in-memory bundle and evaluates a fresh copy per fixture; see [testing](../../docs/developer/testing.md).
+
 ## Coordinating parents, children, and siblings
 
 Use the common parent component to coordinate UI control state across its children.
@@ -27,9 +49,9 @@ For application content shared across parent components, each parent subscribes 
 The parent creates a mount element for each child instance using `mount.ownerDocument.createElement()`, passes that element as the first constructor argument, and inserts it at the desired position. Choose the element to fit the parent’s markup. For example, `RevisionsPage` creates an `<li>` for each `RevisionRow` in its ordered list. Each row creates a `<section>` for its confirmation card. [RevisionsPage](../frontend/taskpane/revisions/revisions-page.ts) · [RevisionRow](../frontend/taskpane/revisions/revision-row.ts)
 
 ```ts
-const confirmationMount = mount.ownerDocument.createElement("section");
-new RevisionConfirmation(confirmationMount, undo, points, index, app, onRestoreComplete);
-mount.append(confirmationMount);
+const rowMount = mount.ownerDocument.createElement("li");
+new RevisionRow(rowMount, point, count, canRestore, this, highlightRows);
+timeline.append(rowMount);
 ```
 
 The child stores the supplied element and returns it from `getMount()`. Its HTML template contains the mount’s contents. The constructor renders those contents directly into the mount, applies root classes and attributes to the mount itself, and queries its descendants to bind controls. [RevisionConfirmation](../frontend/taskpane/revisions/revision-confirmation.ts)
