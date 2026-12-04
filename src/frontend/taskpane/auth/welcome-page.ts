@@ -1,7 +1,7 @@
 /* global HTMLButtonElement, HTMLElement, ResizeObserver */
 
 import type { Component } from "../../../ui-component-library/component";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import welcomePageHtml from "./welcome-page.html?raw";
 
 export type WelcomeUpdateEvent = { type: "page_resized" };
@@ -10,10 +10,7 @@ export class WelcomePage implements Component<WelcomeUpdateEvent> {
   private readonly page: HTMLElement;
   private readonly tryAsking: HTMLElement;
 
-  constructor(
-    private readonly mount: HTMLElement,
-    app: TaskpaneApp
-  ) {
+  constructor(private readonly mount: HTMLElement) {
     mount.innerHTML = welcomePageHtml;
     mount.querySelector<HTMLButtonElement>("#get-started")!.onclick = () =>
       app.navigate("provider_selection");

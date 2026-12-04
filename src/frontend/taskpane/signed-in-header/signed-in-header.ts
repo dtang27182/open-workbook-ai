@@ -1,7 +1,7 @@
 /* global HTMLElement, HTMLButtonElement */
 
 import type { Component } from "../../../ui-component-library/component";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import { AccountMenu } from "../chat/account-menu";
 import html from "./signed-in-header.html?raw";
 
@@ -10,10 +10,10 @@ type SignedInPage = "chat_page" | "revisions_page";
 export class SignedInHeader implements Component {
   private readonly mount: HTMLElement;
 
-  constructor(pageMount: HTMLElement, app: TaskpaneApp, page: SignedInPage) {
+  constructor(pageMount: HTMLElement, page: SignedInPage) {
     this.mount = pageMount.querySelector<HTMLElement>(".signed-in-header")!;
     this.mount.innerHTML = html;
-    new AccountMenu(this.mount.querySelector<HTMLElement>(".account-menu-mount")!, app);
+    new AccountMenu(this.mount.querySelector<HTMLElement>(".account-menu-mount")!);
     const chat = this.mount.querySelector<HTMLButtonElement>("#chat-tab")!;
     const revisions = this.mount.querySelector<HTMLButtonElement>("#revisions-tab")!;
     const selected = page === "chat_page" ? chat : revisions;

@@ -6,6 +6,8 @@ The preprocessing workflow remains implemented but is disabled during normal cha
 
 Task-pane tests use the registered pages and the real chat session with an Excel test double. The regression journey covers OpenRouter authorization failure and key entry, chat submission and review, restoration, and sign-out followed by OpenAI sign-in with the same draft.
 
+The task-pane app is initialized once per module graph before pages are constructed. A second creation fails without replacing the existing app. Components use the imported live `app` binding directly. Test panes have isolated module graphs: concurrent actions, snapshot publication, and subsequently constructed undo components must remain attached to their own app, workbook, and conversation.
+
 ## Behavior 1: Model Proposed Updates Are Reflected In The Generated Diff Sheet
 
 When the model returns proposed cell edits, the assistant should create a reviewable diff sheet before applying those edits to the original sheet.

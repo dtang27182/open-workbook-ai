@@ -1,12 +1,12 @@
 /* global document, Office */
 
-import { createTaskpaneApp } from "./app";
+import { app, createTaskpaneApp } from "./app";
 
 Office.onReady(({ host }) => {
   if (host && Office.context.requirements.isSetSupported("TaskPaneApi", "1.1")) {
     Office.extensionLifeCycle.taskpane.setWidth(420);
   }
-  const app = createTaskpaneApp();
+  createTaskpaneApp();
   const appBody = document.getElementById("app-body")!;
   app.initialize(
     appBody,

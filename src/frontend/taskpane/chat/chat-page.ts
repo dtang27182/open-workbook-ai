@@ -1,7 +1,7 @@
 /* global HTMLElement, HTMLButtonElement */
 
 import type { Component } from "../../../ui-component-library/component";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import { SignedInHeader } from "../signed-in-header/signed-in-header";
 import { ChatInput } from "./chat-input";
 import { renderChatTranscript, updateReviewWarning } from "./chat-window-dom";
@@ -15,16 +15,13 @@ type ChatPageEvent =
 export class ChatPage implements Component<ChatPageEvent> {
   private openItem?: ChatRestoreDivider;
 
-  constructor(
-    private readonly mount: HTMLElement,
-    app: TaskpaneApp
-  ) {
+  constructor(private readonly mount: HTMLElement) {
     mount.innerHTML = html;
-    new SignedInHeader(mount, app, "chat_page");
+    new SignedInHeader(mount, "chat_page");
     const panel = mount.querySelector<HTMLElement>("#chat-window")!;
     const composer = panel.querySelector<HTMLElement>(".chat-input-mount")!;
     const footer = panel.querySelector<HTMLElement>(".chat-review-footer")!;
-    new ChatInput(composer, panel, app);
+    new ChatInput(composer, panel);
 
     panel.querySelector<HTMLButtonElement>("#chat-clear")!.onclick = () => {
       app.backend.chatSession.resetChat();
@@ -49,7 +46,7 @@ export class ChatPage implements Component<ChatPageEvent> {
 
     app.contentState.chatSnapshot.subscribe((snapshot) => {
       this.openItem?.updateUIState("close");
-      renderChatTranscript(panel, snapshot, this, app);
+      renderChatTranscript(panel, snapshot, this);
       updateReviewWarning(panel, snapshot.reviewSheetName);
       composer.hidden = snapshot.canReview;
       footer.hidden = !snapshot.canReview;

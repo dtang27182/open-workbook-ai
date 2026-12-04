@@ -2,7 +2,7 @@
 
 import type { Component } from "../../../ui-component-library/component";
 import type { MainModelId, ModelProvider } from "../../../backend/chat-session/chat-session";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 
 type ChatInputEvent =
   | { type: "text_updated" }
@@ -17,8 +17,7 @@ export class ChatInput implements Component<ChatInputEvent> {
 
   constructor(
     private readonly mount: HTMLElement,
-    panel: HTMLElement,
-    app: TaskpaneApp
+    panel: HTMLElement
   ) {
     this.form = mount.querySelector<HTMLFormElement>("#chat-form")!;
     this.input = this.form.querySelector<HTMLTextAreaElement>("#chat-input")!;

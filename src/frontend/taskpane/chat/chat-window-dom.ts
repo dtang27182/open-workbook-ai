@@ -10,14 +10,12 @@ import type {
 } from "../../../backend/chat-session/chat-session";
 import { ChatRestoreDivider } from "./chat-restore-divider";
 import type { ChatPage } from "./chat-page";
-import type { TaskpaneApp } from "../app";
 import { renderMarkdown } from "../utils";
 
 export function renderChatTranscript(
   mount: HTMLElement,
   snapshot: Pick<ChatSessionSnapshot, "transcript" | "canRestore" | "restorePoints">,
-  page: ChatPage,
-  app: TaskpaneApp
+  page: ChatPage
 ): void {
   const messages = mount.querySelector<HTMLElement>("#chat-messages")!;
   const restorePointsById = new Map(
@@ -32,7 +30,7 @@ export function renderChatTranscript(
     if (entry.kind === "restore") {
       const { point, count } = restorePointsById.get(entry.restorePointId)!;
       const dividerMount = messages.ownerDocument.createElement("div");
-      new ChatRestoreDivider(dividerMount, point, count, !snapshot.canRestore, page, app);
+      new ChatRestoreDivider(dividerMount, point, count, !snapshot.canRestore, page);
       messages.appendChild(dividerMount);
     } else if (entry.kind === "message") {
       messages.appendChild(createChatMessage(entry));

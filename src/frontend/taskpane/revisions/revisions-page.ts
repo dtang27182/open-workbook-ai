@@ -1,7 +1,7 @@
 /* global HTMLElement */
 
 import type { Component } from "../../../ui-component-library/component";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import { SignedInHeader } from "../signed-in-header/signed-in-header";
 import { RevisionRow } from "./revision-row";
 import html from "./revisions-page.html?raw";
@@ -13,12 +13,9 @@ type RevisionsPageEvent =
 export class RevisionsPage implements Component<RevisionsPageEvent> {
   private openItem?: RevisionRow;
 
-  constructor(
-    private readonly mount: HTMLElement,
-    app: TaskpaneApp
-  ) {
+  constructor(private readonly mount: HTMLElement) {
     mount.innerHTML = html;
-    new SignedInHeader(mount, app, "revisions_page");
+    new SignedInHeader(mount, "revisions_page");
     const emptyMessage = mount.querySelector<HTMLElement>(".revisions-empty")!;
     const timeline = mount.querySelector<HTMLElement>(".revision-timeline")!;
     mount.onkeydown = (event) => {
@@ -37,7 +34,7 @@ export class RevisionsPage implements Component<RevisionsPageEvent> {
       };
       const rows = points.map((point, index) => {
         const rowMount = mount.ownerDocument.createElement("li");
-        new RevisionRow(rowMount, point, index + 1, snapshot.canRestore, this, highlightRows, app);
+        new RevisionRow(rowMount, point, index + 1, snapshot.canRestore, this, highlightRows);
         return rowMount;
       });
       timeline.replaceChildren(...rows);

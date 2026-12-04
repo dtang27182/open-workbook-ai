@@ -1,6 +1,6 @@
 /* global HTMLElement, HTMLButtonElement */
 
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import type { Component } from "../../../ui-component-library/component";
 import html from "./openrouter-auth-page.html?raw";
 
@@ -16,10 +16,7 @@ export class OpenRouterAuthPage implements Component<AuthStatus> {
   private readonly status: HTMLElement;
   private readonly error: HTMLElement;
 
-  constructor(
-    private readonly mount: HTMLElement,
-    app: TaskpaneApp
-  ) {
+  constructor(private readonly mount: HTMLElement) {
     mount.innerHTML = html;
     this.backButton = mount.querySelector<HTMLButtonElement>("#openrouter-all-providers")!;
     this.signInButton = mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!;

@@ -3,8 +3,6 @@ import { ChatSession, type ChatSessionSnapshot, type ChatTranscriptEntry } from 
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { OpenAIKeyStore } from "../src/backend/chat-session/auth/openai-key-store";
-import { createTaskpaneApp } from "../src/frontend/taskpane/app";
-import { ChatInput } from "../src/frontend/taskpane/chat/chat-input";
 import chatPageHtml from "../src/frontend/taskpane/chat/chat-page.html?raw";
 
 import {
@@ -35,6 +33,7 @@ import {
 import { createExcelTestWorkbook } from "./excel-test-double";
 import {
   createChatWindowForTest,
+  createTaskpaneAppForTest,
   getChatStateForTest,
   runChatButtonForTest,
   submitChatMessageForTest,
@@ -57,16 +56,60 @@ function openProviderPicker(mount: HTMLElement): void {
 }
 
 function initializeTaskpaneForTest(mount: HTMLElement) {
-  const app = createTaskpaneApp();
+  const app = createTaskpaneAppForTest();
   app.initialize(mount, app.contentState.modelProvider.get() === undefined ? "welcome" : "chat_page");
   return app;
 }
+
+test("Task pane app initializes once and preserves its registered instance", () => {
+  const taskpaneModule = loadTaskpaneModuleForTest();
+  const session = new ChatSession();
+  const instance = taskpaneModule.createTaskpaneApp(session);
+  assert.equal(taskpaneModule.app, instance);
+  assert.equal(taskpaneModule.app.backend.chatSession, session);
+  assert.throws(() => taskpaneModule.createTaskpaneApp(), /already initialized/);
+  assert.equal(taskpaneModule.app, instance);
+});
+
+test("Isolated task panes keep concurrent actions and later undo children with their own app", async (context) => {
+  const mocks = installMocks(request =>
+    (request.text as { format: { type: string } }).format.type === "text"
+      ? createOutputTextResponse("Updated analysis.")
+      : getOpenRouterResponseBody(request)
+  );
+  context.after(mocks.restore);
+  const firstWorkbook = createWorkbook();
+  const first = createChatWindowForTest(firstWorkbook.excelApi, openrouterKeyStore);
+  const submittingFirst = submitChatMessageForTest(first, "First pane request");
+  const secondWorkbook = createWorkbook();
+  const second = createChatWindowForTest(secondWorkbook.excelApi, openrouterKeyStore);
+  await Promise.all([submittingFirst, submitChatMessageForTest(second, "Second pane request")]);
+  await Promise.all([
+    runChatButtonForTest(first, "#chat-accept"),
+    runChatButtonForTest(second, "#chat-accept"),
+  ]);
+  assert.deepEqual(firstWorkbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+  assert.deepEqual(secondWorkbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+  assert.match(first.mount.textContent!, /First pane request/);
+  assert.doesNotMatch(first.mount.textContent!, /Second pane request/);
+  assert.match(second.mount.textContent!, /Second pane request/);
+  assert.doesNotMatch(second.mount.textContent!, /First pane request/);
+
+  await runChatButtonForTest(first, "#revisions-tab");
+  await runChatButtonForTest(first, ".revision-restore");
+  await runChatButtonForTest(first, ".revision-confirm");
+  assert.deepEqual(firstWorkbook.getSheet("Sheet1").formulas, sheetFormulas);
+  assert.deepEqual(secondWorkbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+  assert.equal(first.app.contentState.chatSnapshot.get().restorePoints.length, 0);
+  assert.equal(second.app.contentState.chatSnapshot.get().restorePoints.length, 1);
+  assert.notEqual(first.mount.querySelector("#chat-page"), null);
+});
 
 test("Task pane publishes chat actions and retains pages across provider changes", async (context) => {
   const host = document.createElement("main");
   document.body.append(host);
   const workbook = createWorkbook();
-  const app = createTaskpaneApp(new ChatSession(undefined, workbook.excelApi));
+  const app = createTaskpaneAppForTest(new ChatSession(undefined, workbook.excelApi));
   context.after(() => {
     app.backend.chatSession.signOut();
     host.remove();
@@ -349,8 +392,8 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
   openProviderPicker(mount);
   mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.click();
   assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, false);
-  mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.click();
-  await waitForBackgroundWork();
+  const signIn = mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!;
+  await signIn.onclick!(new window.PointerEvent("click"));
   assert.equal(mount.querySelector("#chat-page"), chat);
   assert.equal(mount.querySelector('[aria-label="Menu"]'), trigger);
   assert.equal(menu.getAttribute("popover"), "auto");
@@ -406,9 +449,10 @@ test("Provider Choice Shows OpenRouter Auth Before Sign In Shows Account Options
   assert.notEqual(mount.querySelector("#openrouter-auth-page"), null);
   assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, false);
   assert.equal(fetchMock.mock.callCount(), 0);
-  mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.click();
-  assert.equal(mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!.disabled, true);
-  await waitForBackgroundWork();
+  const signIn = mount.querySelector<HTMLButtonElement>("#openrouter-sign-in")!;
+  const signingIn = signIn.onclick!(new window.PointerEvent("click"));
+  assert.equal(signIn.disabled, true);
+  await signingIn;
   assert.equal(fetchMock.mock.callCount(), 1);
   assert.notEqual(mount.querySelector("#chat-page"), null);
   assert.equal(mount.querySelector<HTMLElement>("[popover]")!.getAttribute("popover"), "auto");
@@ -1137,10 +1181,11 @@ test("Chat Input Caps And Shrinks Its Height Using Supplied Layout Measurements"
   const mount = document.createElement("div");
   document.body.appendChild(mount);
   mount.innerHTML = chatPageHtml;
-  const chatInput = new ChatInput(
+  const taskpaneModule = loadTaskpaneModuleForTest();
+  taskpaneModule.createTaskpaneApp(new ChatSession());
+  const chatInput = new taskpaneModule.ChatInput(
     mount.querySelector<HTMLElement>(".chat-input-mount")!,
-    mount.querySelector<HTMLElement>("#chat-window")!,
-    createTaskpaneApp()
+    mount.querySelector<HTMLElement>("#chat-window")!
   );
   const input = mount.querySelector<HTMLTextAreaElement>("textarea")!;
   // jsdom supplies no layout; simulate measurements to check sizing decisions.
@@ -2709,7 +2754,7 @@ function isPreprocessRequest(requestBody: OpenRouterRequestBody) {
   return input.userRequest === "Preprocess worksheet formulas.";
 }
 
-async function waitForBusySnapshot(app: ReturnType<typeof createTaskpaneApp>): Promise<void> {
+async function waitForBusySnapshot(app: ReturnType<typeof createTaskpaneAppForTest>): Promise<void> {
   let unsubscribe: () => void;
   await new Promise<void>((resolve) => {
     unsubscribe = app.contentState.chatSnapshot.subscribe(snapshot => {

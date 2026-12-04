@@ -2,7 +2,6 @@
 
 import type { ChatSessionSnapshot } from "../../../backend/chat-session/chat-session";
 import type { Component } from "../../../ui-component-library/component";
-import type { TaskpaneApp } from "../app";
 import { formatRevisionTime, renderMarkdown } from "../utils";
 import { RevisionConfirmation, type ConfirmationEvent } from "./revision-confirmation";
 import type { RevisionsPage } from "./revisions-page";
@@ -16,8 +15,7 @@ export class RevisionRow implements Component<ConfirmationEvent> {
     count: number,
     canRestore: boolean,
     private readonly page: RevisionsPage,
-    highlightRows: (count: number) => void,
-    app: TaskpaneApp
+    highlightRows: (count: number) => void
   ) {
     mount.classList.add("revision-row");
     mount.innerHTML = html;
@@ -42,7 +40,6 @@ export class RevisionRow implements Component<ConfirmationEvent> {
       "revisions",
       page.getMount(),
       this,
-      app,
       (card) => {
         mount.append(card);
         highlightRows(count);

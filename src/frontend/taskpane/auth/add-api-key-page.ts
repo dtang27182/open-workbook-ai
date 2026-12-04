@@ -2,7 +2,7 @@
 
 import type { Component } from "../../../ui-component-library/component";
 import type { ModelProvider } from "../../../backend/chat-session/chat-session";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import openAiKeyHtml from "./openai-key-page.html?raw";
 import openRouterKeyHtml from "./openrouter-key-page.html?raw";
 
@@ -14,8 +14,7 @@ export class AddApiKeyPage implements Component<AddApiKeyUpdateEvent> {
 
   constructor(
     private readonly mount: HTMLElement,
-    provider: ModelProvider,
-    app: TaskpaneApp
+    provider: ModelProvider
   ) {
     mount.innerHTML = provider === "openai" ? openAiKeyHtml : openRouterKeyHtml;
     this.input = mount.querySelector<HTMLInputElement>(`#${provider}-api-key`)!;

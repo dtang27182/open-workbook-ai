@@ -4,11 +4,18 @@ import {
   type ChatMessageTranscriptItem,
   type ModelProvider,
 } from "../src/backend/chat-session/chat-session";
-import { createTaskpaneApp } from "../src/frontend/taskpane/app";
 import type { ExcelApi } from "../src/backend/chat-session/excel-manager";
 import type { ChatState } from "../src/backend/chat-session/chat-session-state";
 import { OpenrouterKeyStore } from "../src/backend/chat-session/auth/openrouter-api-key";
 import { OpenAIKeyStore } from "../src/backend/chat-session/auth/openai-key-store";
+
+declare global {
+  var loadTaskpaneModuleForTest: () => typeof import("./taskpane-module");
+}
+
+export function createTaskpaneAppForTest(chatSession = new ChatSession()) {
+  return loadTaskpaneModuleForTest().createTaskpaneApp(chatSession);
+}
 
 export function createChatWindowForTest(
   excelApi: ExcelApi,
@@ -21,7 +28,7 @@ export function createChatWindowForTest(
     providerManager.signIn(configuredProvider, "test-key");
   }
   const session = new ChatSession(providerManager, excelApi);
-  const app = createTaskpaneApp(session);
+  const app = createTaskpaneAppForTest(session);
   const mount = document.createElement("div");
   app.initialize(mount, "chat_page");
   return { app, mount, session };

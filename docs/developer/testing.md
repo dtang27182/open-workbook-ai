@@ -7,7 +7,7 @@
 - Component tests exercise the registered task-pane pages and `ChatInput` with jsdom. `tests/chat-window-test-helpers.ts` drives chat events and exposes results for assertions. The test runner supplies an inert `ResizeObserver`. Sizing tests use supplied measurements, while real text wrapping and observer delivery require browser verification.
 - Live integration tests in `tests/integration.test.ts` exercise the chat page with real OpenRouter calls and the Excel test double.
 - `tests/excel-test-double.ts` simulates the worksheet operations used by the add-in. It does not replace verification of Office integration in Excel.
-- `tests/run-tests.mjs` uses Vite to load TypeScript and raw HTML templates without starting a listening server.
+- `tests/run-tests.mjs` uses Vite to load TypeScript and raw HTML templates without starting a listening server. It also builds `tests/taskpane-module.ts` as an in-memory IIFE bundle once and evaluates a fresh copy per pane fixture, isolating each pane’s initialize-once `app` binding, including concurrent asynchronous actions. Fixtures supply their own chat session and Excel test double.
 
 ## Running Checks
 

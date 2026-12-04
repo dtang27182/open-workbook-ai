@@ -2,7 +2,7 @@
 
 import type { ChatSessionSnapshot } from "../../../backend/chat-session/chat-session";
 import type { Component } from "../../../ui-component-library/component";
-import type { TaskpaneApp } from "../app";
+import { app } from "../app";
 import { formatRevisionTime } from "../utils";
 import html from "./revision-confirmation.html?raw";
 
@@ -21,7 +21,6 @@ export class RevisionConfirmation implements Component<ConfirmationEvent> {
     page: "chat" | "revisions",
     pageMount: HTMLElement,
     owner: { updateUIState(event: ConfirmationEvent): void },
-    app: TaskpaneApp,
     private readonly showPreview: (card: HTMLElement) => () => void
   ) {
     mount.innerHTML = html;

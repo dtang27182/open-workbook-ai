@@ -5,7 +5,6 @@ import type { Component } from "../../../ui-component-library/component";
 import { RevisionConfirmation, type ConfirmationEvent } from "../revisions/revision-confirmation";
 import { formatRevisionTime } from "../utils";
 import type { ChatPage } from "./chat-page";
-import type { TaskpaneApp } from "../app";
 import html from "./chat-restore-divider.html?raw";
 
 export class ChatRestoreDivider implements Component<ConfirmationEvent> {
@@ -16,8 +15,7 @@ export class ChatRestoreDivider implements Component<ConfirmationEvent> {
     point: ChatSessionSnapshot["restorePoints"][number],
     count: number,
     disabled: boolean,
-    private readonly page: ChatPage,
-    app: TaskpaneApp
+    private readonly page: ChatPage
   ) {
     mount.className = "chat-restore-divider";
     mount.innerHTML = html;
@@ -35,7 +33,6 @@ export class ChatRestoreDivider implements Component<ConfirmationEvent> {
       "chat",
       page.getMount(),
       this,
-      app,
       (card) => {
         const block = mount.ownerDocument.createElement("div");
         block.className = "chat-pending-undo";
