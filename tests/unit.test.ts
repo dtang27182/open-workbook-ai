@@ -337,27 +337,36 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
   assert.equal(chat.mount.querySelectorAll(".revision-row").length, 0);
 });
 
-test("Account Menu Closes Help Locally And Delegates Sign Out", (context) => {
-  const mount = document.createElement("div");
-  const { signOut, taskpane } = createTaskpaneMenuForTest(context, mount);
-  const signOutMock = context.mock.method(taskpane.backend.chatSession, "signOut");
-  const menu = mount.querySelector<HTMLElement>("[popover]")!;
-  let closeCalls = 0;
-  menu.hidePopover = () => closeCalls++;
-  const helpLink = mount.querySelector<HTMLAnchorElement>("#open-workbook-help")!;
-  const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+test("Account Menu Expands Help In Place And Closes When A Support Link Is Followed", (context) => {
+  const { menu } = createTaskpaneMenuForTest(context);
+  const help = menu.querySelector("details")!;
+  const summary = help.querySelector("summary")!;
+  const closed = context.mock.fn(() => menu.dispatchEvent(new window.Event("beforetoggle")));
+  menu.hidePopover = closed;
 
-  helpLink.querySelector("svg")!.dispatchEvent(click);
+  assert.equal(help.open, false);
+  summary.click();
+  assert.equal(help.open, true);
+  summary.click();
+  assert.equal(help.open, false);
+  assert.equal(closed.mock.callCount(), 0);
 
-  assert.equal(closeCalls, 1);
-  assert.equal(click.defaultPrevented, false);
-  assert.equal(helpLink.href, "https://www.openworkbookai.org/");
-  assert.equal(helpLink.target, "_blank");
-  assert.equal(helpLink.rel, "noopener");
-  assert.equal(signOutMock.mock.callCount(), 0);
-
-  signOut.click();
-  assert.equal(signOutMock.mock.callCount(), 1);
+  const links = Array.from(help.querySelectorAll("a"));
+  assert.deepEqual(links.map((link) => link.href), [
+    "https://github.com/dtang27182/open-workbook-ai/issues",
+    "https://github.com/dtang27182/open-workbook-ai/discussions",
+  ]);
+  for (const link of links) {
+    summary.click();
+    assert.equal(help.open, true);
+    assert.equal(link.target, "_blank");
+    assert.equal(link.rel, "noopener");
+    const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    assert.equal(click.defaultPrevented, false);
+    assert.equal(help.open, false);
+  }
+  assert.equal(closed.mock.callCount(), 2);
 });
 
 test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign In", async (context) => {

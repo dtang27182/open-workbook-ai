@@ -1,4 +1,4 @@
-/* global HTMLElement, HTMLButtonElement, HTMLAnchorElement */
+/* global HTMLElement, HTMLButtonElement, HTMLDetailsElement */
 
 import type { Component } from "../../../ui-component-library/component";
 import { app } from "../app";
@@ -10,8 +10,13 @@ export class AccountMenu implements Component<"close"> {
   constructor(private readonly mount: HTMLElement) {
     mount.innerHTML = html;
     this.popover = mount.querySelector<HTMLElement>(".account-menu")!;
-    mount.querySelector<HTMLAnchorElement>("#open-workbook-help")!.onclick = () =>
-      this.updateUIState("close");
+    const help = this.popover.querySelector<HTMLDetailsElement>("details")!;
+    this.popover.addEventListener("beforetoggle", () => {
+      help.open = false;
+    });
+    help.querySelectorAll("a").forEach((link) => {
+      link.onclick = () => this.updateUIState("close");
+    });
     mount.querySelector<HTMLButtonElement>("#account-sign-out")!.onclick = () => {
       this.updateUIState("close");
       app.backend.chatSession.signOut();

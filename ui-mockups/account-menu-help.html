@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open Workbook AI — Account menu help</title>
+    <style>
+        :root {
+            --accent: #0f6cbd;
+            --ink: #1b1b1b;
+            --muted: #616161;
+            --stroke: #e3e3e3;
+            --hover: #f5f5f5;
+            font: 13px "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            color: var(--ink);
+            background: #f5f6f7;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px; }
+        button { font: inherit; }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .taskpane {
+            width: min(100%, 360px);
+            min-height: 333px;
+            margin: 0 auto;
+            background: white;
+            border: 1px solid var(--stroke);
+            border-radius: 8px;
+        }
+        .signed-in-navigation {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px 0;
+            border-bottom: 1px solid var(--stroke);
+        }
+        .chat-mark { width: 20px; height: 20px; border-radius: 4px; }
+        .tab { padding: 7px 10px 8px; border-bottom: 2px solid transparent; color: var(--muted); }
+        .tab[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+        .revision-count {
+            margin-left: 3px;
+            padding: 1px 6px;
+            border-radius: 8px;
+            background: #eff6fc;
+            color: var(--accent);
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .account-menu-trigger {
+            width: 26px;
+            height: 26px;
+            margin: 0 0 4px auto;
+            padding: 0;
+            border: 1px solid var(--stroke);
+            border-radius: 4px;
+            background: white;
+            color: #5c5c5c;
+            cursor: pointer;
+        }
+        .account-menu-trigger:hover, .signed-in-navigation:has(:popover-open) .account-menu-trigger {
+            background: var(--hover);
+        }
+        .chat-scope {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 37px;
+            padding: 7px 12px;
+            border-bottom: 1px solid #efefef;
+            background: #fafafa;
+            color: var(--muted);
+            font-size: 11.5px;
+        }
+        .chat-scope span:first-child { font-family: Consolas, "Cascadia Mono", monospace; }
+        .chat-scope span:last-child { padding-right: 7px; }
+        .account-menu {
+            position: fixed;
+            inset: var(--menu-top) auto auto var(--menu-left);
+            width: 196px;
+            max-width: calc(100vw - 32px);
+            margin: 0;
+            padding: 4px;
+            border: 1px solid var(--stroke);
+            border-radius: 6px;
+            background: white;
+            color: var(--ink);
+            box-shadow: 0 8px 24px #0000001f, 0 1px 3px #00000014;
+        }
+        .account-menu-item {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: inherit;
+            text-align: left;
+            line-height: 18px;
+            cursor: pointer;
+        }
+        .account-menu-item:hover, .support-link:hover { background: var(--hover); }
+        .account-menu-item svg { flex: 0 0 auto; color: #424242; }
+        .account-menu-item .chevron { margin-left: auto; color: var(--muted); }
+        summary.account-menu-item { gap: 4px; padding-inline: 8px 6px; }
+        summary::-webkit-details-marker { display: none; }
+        details[open] .chevron { transform: rotate(90deg); }
+        .support-links {
+            display: grid;
+            gap: 2px;
+            margin: 1px 0 4px 17px;
+            padding-left: 5px;
+            border-left: 1px solid var(--stroke);
+        }
+        .support-link {
+            display: grid;
+            gap: 1px;
+            padding: 5px 2px 5px 5px;
+            border-radius: 4px;
+            color: var(--ink);
+            font-size: 13px;
+            line-height: 17px;
+            text-decoration: none;
+        }
+        .support-link:hover .destination, .support-link:focus-visible .destination {
+            text-decoration: underline;
+        }
+        .destination {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            color: var(--accent);
+            font-size: 11px;
+            line-height: 14px;
+        }
+        .destination svg { flex: 0 0 auto; }
+        .account-menu-divider { height: 1px; margin: 4px 6px; background: #efefef; }
+        .account-menu-caption { padding: 6px 10px 2px; color: var(--muted); font-size: 11px; line-height: 14px; }
+    </style>
+</head>
+<body>
+    <main class="taskpane" aria-label="Open Workbook AI task pane">
+        <header class="signed-in-navigation">
+            <img class="chat-mark" src="../assets/icon-32.png" alt="" />
+            <span class="tab" aria-current="page">Chat</span>
+            <span class="tab">Revisions <span class="revision-count">0</span></span>
+            <button class="account-menu-trigger" type="button" aria-label="Menu" popovertarget="account-menu">≡</button>
+            <div id="account-menu" class="account-menu" popover="auto" role="group" aria-label="Account">
+                <details id="account-help" open>
+                    <summary class="account-menu-item">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.2" />
+                            <path d="M6.3 6.2a1.8 1.8 0 0 1 3.5.5c0 1.2-1.8 1.5-1.8 2.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+                            <circle cx="8" cy="11.4" r=".75" fill="currentColor" />
+                        </svg>
+                        <span>Help &amp; documentation</span>
+                        <svg class="chevron" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                            <path d="m4.5 2.5 3.5 3.5-3.5 3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </summary>
+                    <div class="support-links">
+                        <a class="support-link" href="https://github.com/dtang27182/open-workbook-ai/issues" target="_blank" rel="noopener">
+                            <span>Report a bug</span>
+                            <span class="destination">GitHub Issues
+                                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                    <path d="M4.5 2.5h5v5M9.5 2.5L3 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+                                </svg>
+                            </span>
+                        </a>
+                        <a class="support-link" href="https://github.com/dtang27182/open-workbook-ai/discussions" target="_blank" rel="noopener">
+                            <span>Questions and discussion</span>
+                            <span class="destination">GitHub Discussions
+                                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                    <path d="M4.5 2.5h5v5M9.5 2.5L3 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+                                </svg>
+                            </span>
+                        </a>
+                    </div>
+                </details>
+                <div class="account-menu-divider"></div>
+                <div class="account-menu-caption">Signed in to OpenRouter · key …1234</div>
+                <button class="account-menu-item" type="button" popovertarget="account-menu" popovertargetaction="hide" autofocus>
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M9.5 3H4.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+                        <path d="M7.5 8h5.5M11 5.8L13.2 8 11 10.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Sign out</span>
+                </button>
+            </div>
+        </header>
+        <div class="chat-scope"><span>Active worksheet</span><span>Clear chat</span></div>
+    </main>
+    <script>
+        const menu = document.querySelector("#account-menu");
+        const trigger = document.querySelector(".account-menu-trigger");
+        const help = document.querySelector("#account-help");
+
+        function positionMenu() {
+            const anchor = trigger.getBoundingClientRect();
+            const width = Math.min(196, window.innerWidth - 32);
+            menu.style.setProperty("--menu-top", `${anchor.bottom + 4}px`);
+            menu.style.setProperty("--menu-left", `${Math.max(16, anchor.right - width)}px`);
+        }
+
+        menu.addEventListener("beforetoggle", (event) => {
+            if (event.newState === "closed") help.open = false;
+        });
+        for (const link of menu.querySelectorAll(".support-link")) {
+            link.addEventListener("click", () => menu.hidePopover());
+        }
+        window.addEventListener("resize", positionMenu);
+        positionMenu();
+        menu.showPopover({ source: trigger });
+    </script>
+</body>
+</html>

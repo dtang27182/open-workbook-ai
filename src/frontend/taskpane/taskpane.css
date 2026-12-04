@@ -92,6 +92,7 @@ html, body {
   inset: 84px 12px auto auto;
   margin: 0;
   width: 196px;
+  max-width: calc(100vw - 32px);
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--stroke);
@@ -139,7 +140,7 @@ html, body {
   cursor: pointer;
 }
 
-.account-menu-item:hover {
+.account-menu-item:hover, .account-help-link:hover {
   background: var(--surface-hover);
 }
 
@@ -148,18 +149,58 @@ html, body {
   color: #424242;
 }
 
-#open-workbook-help {
-  color: var(--ink);
+.account-menu-help summary {
+  gap: 4px;
+  padding-inline: 8px 6px;
+}
+
+.account-menu-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-item .account-menu-chevron {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.account-menu-help[open] .account-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.account-help-links {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 0 17px;
+  padding-left: 5px;
+  border-left: 1px solid var(--stroke);
+}
+
+.account-help-link {
+  display: grid;
+  gap: 1px;
+  padding: 5px 2px 5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 17px;
   text-decoration: none;
 }
 
-#open-workbook-help span {
-  flex: 1;
-  min-width: 0;
+.account-help-link:hover .account-help-destination,
+.account-help-link:focus-visible .account-help-destination {
+  text-decoration: underline;
 }
 
-.account-menu-item .account-menu-external-icon {
-  color: var(--ink-tertiary);
+.account-help-destination {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-help-destination svg {
+  flex: 0 0 auto;
 }
 
 .account-menu-divider {
@@ -187,6 +228,10 @@ html, body {
 
 .pane a:hover {
   color: var(--accent-hover);
+}
+
+.pane .account-help-link, .pane .account-help-link:hover {
+  color: var(--ink);
 }
 
 .btn {
