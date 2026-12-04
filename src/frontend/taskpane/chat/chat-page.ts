@@ -5,9 +5,16 @@ import type { TaskpaneApp } from "../app";
 import { SignedInHeader } from "../signed-in-header/signed-in-header";
 import { ChatInput } from "./chat-input";
 import { renderChatTranscript, updateReviewWarning } from "./chat-window-dom";
+import type { ChatRestoreDivider } from "./chat-restore-divider";
 import html from "./chat-page.html?raw";
 
-export class ChatPage implements Component {
+type ChatPageEvent =
+  | { type: "openConfirmation"; item: ChatRestoreDivider }
+  | { type: "closeConfirmation" };
+
+export class ChatPage implements Component<ChatPageEvent> {
+  private openItem?: ChatRestoreDivider;
+
   constructor(
     private readonly mount: HTMLElement,
     app: TaskpaneApp
@@ -33,20 +40,29 @@ export class ChatPage implements Component {
         app.contentState.chatSnapshot.set(snapshot);
       }
     };
-    const restore = {
-      onRestore: async (id: number) => {
-        for await (const snapshot of app.backend.chatSession.restoreToPoint(id)) {
-          app.contentState.chatSnapshot.set(snapshot);
-        }
-      },
+    mount.onkeydown = (event) => {
+      if (event.key === "Escape" && this.openItem) {
+        event.preventDefault();
+        this.openItem.updateUIState("cancel");
+      }
     };
 
     app.contentState.chatSnapshot.subscribe((snapshot) => {
-      renderChatTranscript(panel, snapshot, restore);
+      this.openItem?.updateUIState("close");
+      renderChatTranscript(panel, snapshot, this, app);
       updateReviewWarning(panel, snapshot.reviewSheetName);
       composer.hidden = snapshot.canReview;
       footer.hidden = !snapshot.canReview;
     });
+  }
+
+  updateUIState(event: ChatPageEvent): void {
+    if (event.type === "openConfirmation") {
+      this.openItem?.updateUIState("close");
+      this.openItem = event.item;
+    } else if (event.type === "closeConfirmation") {
+      this.openItem = undefined;
+    }
   }
 
   getMount(): HTMLElement {

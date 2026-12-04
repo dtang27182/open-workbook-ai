@@ -75,7 +75,7 @@ The assistant should answer with the remembered label.
 
 When the user accepts an assistant-created diff, the chat transcript should show a restore control before the human message that started that edit.
 
-When the user clicks that restore control, the assistant should:
+When the user clicks that restore control and confirms the inline undo preview, the assistant should:
 
 - restore the spreadsheet to the checkpoint from before that edit
 - remove the transcript entries for that edit and any later messages

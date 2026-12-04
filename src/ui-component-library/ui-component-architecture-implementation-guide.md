@@ -5,8 +5,22 @@ Strongly prefer a child class that implements `Component` for each cohesive subs
 ## Choosing a component boundary
 
 - When several pages use the same subsection, share its component class. Each page constructs its own instance. A helper that inserts the same HTML on several pages is a good candidate to turn into a component, especially when it also binds handlers or subscribes to content.
+- By default, each parent component creates and owns its own instance of each child component it uses. Different parents can reuse the same child component class.
+- Never share a child component instance between parents to share state. When parents need the same state, each parent subscribes to the same content state variables in `app.contentState` and uses those values to update its own children.
+- Share a child component instance between parent components only when separate instances would cause a significant, concrete performance problem. An agent using this exception must identify the child and its parents in its final response and explain the performance cost that sharing avoids.
 - A subsection used on a single page can also warrant a component. Look for controls that work together, such as a composer that owns the draft, handles input, and submits the message.
 - Let the parent handle placement and construction. Let the child own its DOM, event handlers, and subscriptions. Keep a reference to the child when the parent needs to call it after construction.
+
+## Coordinating parents, children, and siblings
+
+Use the common parent component to coordinate UI control state across its children.
+
+- Store coordination state in private fields on the parent. The parent owns updates to those fields.
+- Pass a reference to the parent component to each child that needs coordination. The child calls the parent's typed `updateUIState(event)` method with the requested transition and any information needed to coordinate it.
+- Give each child its own typed `updateUIState(event)` method for transitions the parent needs to request. The child owns the corresponding changes to its DOM and local state.
+- Route sibling coordination through the parent. The parent handles a child's event, updates its coordination state, and calls the affected children's `updateUIState(event)` methods. Children notify the parent of local transitions that affect this coordination.
+
+For application content shared across parent components, each parent subscribes to the same content state variables in `app.contentState`, as described above.
 
 ## Mounting a child component
 

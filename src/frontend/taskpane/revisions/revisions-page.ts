@@ -6,7 +6,13 @@ import { SignedInHeader } from "../signed-in-header/signed-in-header";
 import { RevisionRow } from "./revision-row";
 import html from "./revisions-page.html?raw";
 
-export class RevisionsPage implements Component {
+type RevisionsPageEvent =
+  | { type: "openConfirmation"; item: RevisionRow }
+  | { type: "closeConfirmation" };
+
+export class RevisionsPage implements Component<RevisionsPageEvent> {
+  private openItem?: RevisionRow;
+
   constructor(
     private readonly mount: HTMLElement,
     app: TaskpaneApp
@@ -15,20 +21,38 @@ export class RevisionsPage implements Component {
     new SignedInHeader(mount, app, "revisions_page");
     const emptyMessage = mount.querySelector<HTMLElement>(".revisions-empty")!;
     const timeline = mount.querySelector<HTMLElement>(".revision-timeline")!;
-    const onRestoreComplete = () => {
-      if (mount.parentElement) app.navigate("chat_page");
+    mount.onkeydown = (event) => {
+      if (event.key === "Escape" && this.openItem) {
+        event.preventDefault();
+        this.openItem.updateUIState("cancel");
+      }
     };
     app.contentState.chatSnapshot.subscribe((snapshot) => {
+      this.openItem?.updateUIState("close");
       const points = [...snapshot.restorePoints].reverse();
-      const rows = points.map((_, index) => {
+      const highlightRows = (count: number) => {
+        Array.from(timeline.children).forEach((row, index) => {
+          row.classList.toggle("pending-undo", index < count);
+        });
+      };
+      const rows = points.map((point, index) => {
         const rowMount = mount.ownerDocument.createElement("li");
-        new RevisionRow(rowMount, points, index, snapshot.canRestore, app, onRestoreComplete);
+        new RevisionRow(rowMount, point, index + 1, snapshot.canRestore, this, highlightRows, app);
         return rowMount;
       });
       timeline.replaceChildren(...rows);
       timeline.hidden = rows.length === 0;
       emptyMessage.hidden = rows.length > 0;
     });
+  }
+
+  updateUIState(event: RevisionsPageEvent): void {
+    if (event.type === "openConfirmation") {
+      this.openItem?.updateUIState("close");
+      this.openItem = event.item;
+    } else if (event.type === "closeConfirmation") {
+      this.openItem = undefined;
+    }
   }
 
   getMount(): HTMLElement {

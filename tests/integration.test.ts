@@ -170,6 +170,7 @@ liveTest(
       `For this conversation only, remember the label ${label}. Do not edit the worksheet. Reply only with the label.`
     );
     await runChatButtonForTest(harness.chatWindow, ".chat-message-restore");
+    await runChatButtonForTest(harness.chatWindow, ".revision-confirm");
 
     assert.deepEqual(
       harness.workbook.getSheet("Sheet1").formulas,

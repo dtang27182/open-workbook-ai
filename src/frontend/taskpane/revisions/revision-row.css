@@ -29,10 +29,30 @@
 .revision-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
   min-height: 22px;
   color: var(--ink-tertiary);
   font-size: 11px;
+}
+
+.revision-row.pending-undo::before {
+  background: var(--danger);
+}
+
+.pending-undo > .revision-content {
+  margin-left: -9px;
+  padding: 6px 8px 8px;
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-stroke);
+  border-radius: 6px;
+}
+
+.revision-heading .undo-tag {
+  align-self: center;
+}
+
+.revision-row:not(.pending-undo) .undo-tag {
+  display: none;
 }
 
 .revision-heading time {
@@ -57,6 +77,7 @@
 }
 
 .revision-restore {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;

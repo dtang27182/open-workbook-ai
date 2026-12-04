@@ -21,9 +21,6 @@ import {
   ExcelManager,
 } from "../src/backend/chat-session/excel-manager";
 import type { ChatState } from "../src/backend/chat-session/chat-session-state";
-import {
-  renderChatTranscript,
-} from "../src/frontend/taskpane/chat/chat-window-dom";
 import type {
   FormulaInferencePlan,
   PreprocessPromptEvent,
@@ -119,6 +116,7 @@ test("Task pane publishes chat actions and retains pages across provider changes
   await waitForBackgroundWork();
   assert.deepEqual(workbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
   click(".chat-message-restore");
+  click(".revision-confirm");
   await waitForBackgroundWork();
   assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
   assert.equal(footer.hidden, true);
@@ -192,66 +190,85 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
   const chatDividers = Array.from(chat.mount.querySelectorAll<HTMLElement>(".chat-restore-divider"));
   assert.deepEqual(chatDividers.map(divider =>
     divider.querySelector(".chat-message-restore")!.textContent
-  ), ["Undo", "Undo", "Undo", "Undo"]);
+  ), ["Undo 4", "Undo 3", "Undo 2", "Undo"]);
   assert.match(chatDividers[1].querySelector(".chat-restore-caption")!.textContent, /^Edit · /);
   assert.match(chatDividers[1].nextElementSibling!.textContent, /Second edit/);
+  const originalEntries = Array.from(chat.mount.querySelector("#chat-messages")!.children);
+  const dividerCards: Element[] = [];
+  for (const index of [1, 2]) {
+    const divider = chatDividers[index];
+    divider.querySelector<HTMLButtonElement>("button")!.click();
+    const card = divider.nextElementSibling!;
+    dividerCards.push(card);
+    assert.equal(divider.querySelector("button")!.getAttribute("aria-controls"), card.id);
+    assert.equal(card.getAttribute("role"), "dialog");
+    assert.equal(card.querySelector("h2")!.textContent, `Undo ${4 - index} edits?`);
+    assert.equal(document.activeElement, card.querySelector("h2"));
+    assert.equal(chat.mount.querySelectorAll(".chat-pending-undo").length, 1);
+    const block = card.nextElementSibling!;
+    assert.equal(block.firstElementChild!.textContent, "Will be undone");
+    assert.deepEqual(Array.from(block.children).slice(1), originalEntries.slice(originalEntries.indexOf(divider) + 1));
+    assert.equal(badge(), "4");
+  }
+  assert.notEqual(dividerCards[0], dividerCards[1]);
+  assert.notEqual(dividerCards[0].id, dividerCards[1].id);
+  assert.match(chat.mount.querySelector(".history-rollback-text")!.textContent, /both edits/);
+  click(".revision-cancel");
+  assert.equal(document.activeElement, chatDividers[2].querySelector("button"));
+  assert.deepEqual(Array.from(chat.mount.querySelector("#chat-messages")!.children), originalEntries);
   click("#revisions-tab");
   assert.equal(badge(), "4");
   assert.equal(emptyMessage.hidden, true);
   assert.deepEqual(restoreTimes(), times);
   const revisionExplanations = () => Array.from(
-    chat.mount.querySelectorAll(".revision-row > .revision-edit-explanation strong"),
+    chat.mount.querySelectorAll(".revision-row .revision-edit-explanation strong"),
     explanation => explanation.textContent
   );
   assert.deepEqual(revisionExplanations(), ["Fourth edit", "Third edit", "Second edit", "First edit"]);
   const undoButtons = Array.from(chat.mount.querySelectorAll<HTMLButtonElement>(".revision-restore"));
-  assert.deepEqual(undoButtons.map(button => button.textContent!.trim()), ["Undo", "Undo", "Undo", "Undo"]);
+  assert.deepEqual(undoButtons.map(button => button.textContent!.trim()), ["Undo", "Undo 2", "Undo 3", "Undo 4"]);
   const newest = undoButtons[0];
   const selected = undoButtons[2];
-  const newestCard = newest.closest(".revision-row")!.querySelector<HTMLElement>(".revision-confirmation")!;
-  const confirmation = selected.closest(".revision-row")!.querySelector<HTMLElement>(".revision-confirmation")!;
+  const highlightedTimes = () => Array.from(
+    chat.mount.querySelectorAll<HTMLTimeElement>(".revision-row.pending-undo time"),
+    time => time.dateTime
+  );
   assert.equal(selected.title, "Restore to before this edit");
-  assert.equal(newestCard.hidden, true);
-  assert.equal(confirmation.hidden, true);
-  assert.equal(selected.getAttribute("aria-controls"), confirmation.id);
+  assert.equal(chat.mount.querySelector("[role=dialog]"), null);
   newest.click();
-  assert.match(newestCard.querySelector("h2")!.textContent, /Undo this edit\?/);
-  assert.equal(newestCard.querySelector<HTMLElement>(".revision-affected-edits")!.hidden, true);
-  assert.equal(newestCard.querySelector(".revision-confirm")!.textContent, "Undo");
-  assert.equal(newest.getAttribute("aria-expanded"), "true");
+  const newestCard = newest.closest(".revision-row")!.querySelector("[role=dialog]")!;
+  assert.deepEqual(highlightedTimes(), times.slice(0, 1));
+  assert.equal(chat.mount.querySelector("h2")!.textContent, "Undo this edit?");
+  assert.equal(chat.mount.querySelector(".revision-confirm")!.textContent, "Undo");
   selected.click();
-  assert.equal(newestCard.hidden, false);
-  assert.equal(confirmation.hidden, false);
-  assert.equal(newest.getAttribute("aria-expanded"), "true");
+  const confirmation = selected.closest(".revision-row")!.querySelector<HTMLElement>("[role=dialog]")!;
+  assert.notEqual(confirmation, newestCard);
+  assert.notEqual(confirmation.id, newestCard.id);
+  assert.equal(chat.mount.querySelectorAll("[role=dialog]").length, 1);
+  assert.equal(newest.getAttribute("aria-expanded"), "false");
   assert.equal(selected.getAttribute("aria-expanded"), "true");
-  assert.match(confirmation.textContent, /Undo this edit\?/);
+  assert.equal(selected.getAttribute("aria-controls"), confirmation.id);
+  assert.equal(confirmation.getAttribute("aria-labelledby"), confirmation.querySelector("h2")!.id);
+  assert.equal(confirmation.getAttribute("aria-describedby"), confirmation.querySelector(".history-rollback-text")!.id);
+  assert.match(confirmation.textContent, /Undo 3 edits\?/);
   assert.match(confirmation.textContent, /Sheet1.*before/);
-  assert.match(confirmation.textContent, /Chat returns to the saved checkpoint/);
-  assert.match(confirmation.textContent, /entries are removed from revision history/);
-  assert.deepEqual(
-    Array.from(confirmation.querySelectorAll<HTMLTimeElement>(".revision-affected-edits time"), time => time.dateTime),
-    times.slice(0, 3)
-  );
-  assert.deepEqual(
-    Array.from(confirmation.querySelectorAll(".revision-affected-edits .revision-edit-explanation strong"), label => label.textContent),
-    ["Fourth edit", "Third edit", "Second edit"]
-  );
+  assert.match(confirmation.textContent, /highlighted edits are removed from revision history/);
+  assert.deepEqual(highlightedTimes(), times.slice(0, 3));
+  assert.equal(confirmation.querySelector(".revision-edit-explanation"), null);
   confirmation.querySelector<HTMLButtonElement>(".revision-cancel")!.click();
-  assert.equal(confirmation.hidden, true);
-  assert.equal(selected.getAttribute("aria-expanded"), "false");
-  assert.equal(newestCard.hidden, false);
+  assert.deepEqual(highlightedTimes(), []);
   assert.equal(document.activeElement, selected);
   selected.click();
   document.activeElement!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  assert.equal(confirmation.hidden, true);
-  assert.equal(newestCard.hidden, false);
+  assert.equal(chat.mount.querySelector("[role=dialog]"), null);
+  assert.deepEqual(highlightedTimes(), []);
   assert.equal(document.activeElement, selected);
   assert.equal(badge(), "4");
   assert.deepEqual(workbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
 
   selected.click();
   const confirm = confirmation.querySelector<HTMLButtonElement>(".revision-confirm")!;
-  assert.equal(confirm.textContent, "Undo");
+  assert.equal(confirm.textContent, "Undo 3 edits");
   const restoring = confirm.onclick!(new window.PointerEvent("click"));
   await waitForBusySnapshot(chat.app);
   assert.ok(chat.mount.querySelector("#revisions-page"));
@@ -267,6 +284,7 @@ test("Revisions confirms worksheet undo and returns to retained Chat after resto
   assert.equal(badge(), "1");
   click("#revisions-tab");
   assert.deepEqual(restoreTimes(), times.slice(3));
+  assert.equal(chat.mount.querySelector(".revision-restore")!.textContent!.trim(), "Undo");
   assert.deepEqual(revisionExplanations(), ["First edit"]);
   click("#chat-tab");
   click("#chat-clear");
@@ -1290,6 +1308,8 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   await runChatButtonForTest({ app, mount, session }, "#chat-reject");
   chatSnapshot.set({ ...chatSnapshot.get(), transcript: entries, canRestore: true });
   await runChatButtonForTest({ app, mount, session }, ".chat-message-restore");
+  assert.deepEqual(actions, ["accept", "reject"]);
+  await runChatButtonForTest({ app, mount, session }, ".revision-confirm");
   assert.deepEqual(actions, ["accept", "reject", "restore 7"]);
 
   chatSnapshot.set({
@@ -1352,7 +1372,6 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
 test("Inference Cards Render Structured Fields And Confidence Without Interpreting HTML", () => {
   const chatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
   const snapshot = chatWindow.app.contentState.chatSnapshot.get();
-  const handlers = { onRestore() {} };
   const plan: FormulaInferencePlan = {
     shouldInferFormulas: true,
     confidence: "high",
@@ -1368,10 +1387,8 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
     ],
   };
   for (const confidence of ["low", "medium", "high"] as const) {
-    renderChatTranscript(
-      chatWindow.mount,
-      { ...snapshot, transcript: [{ kind: "formula_inference", workflowId: 1, plan: { ...plan, confidence } }] },
-      handlers
+    chatWindow.app.contentState.chatSnapshot.set(
+      { ...snapshot, transcript: [{ kind: "formula_inference", workflowId: 1, plan: { ...plan, confidence } }] }
     );
     const message = chatWindow.mount.querySelector(".chat-formula-inference")!;
     assert.equal(
@@ -1393,8 +1410,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
     assert.equal(card.closest(".chat-message-text"), null);
     assert.equal(message.querySelector("img, script, b"), null);
   }
-  renderChatTranscript(
-    chatWindow.mount,
+  chatWindow.app.contentState.chatSnapshot.set(
     { ...snapshot, transcript: [
       {
         kind: "formula_inference",
@@ -1408,8 +1424,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
         text: "Accepted changes. **Confidence:** high\n\n<script>alert(1)</script>",
       },
       { kind: "message", source: "human", workflowId: 1, text: "<b>My draft</b>\nSecond line" },
-    ] },
-    handlers
+    ] }
   );
   assert.equal(chatWindow.mount.querySelectorAll(".chat-inference-card").length, 0);
   assert.ok(chatWindow.mount.textContent.includes("Not required"));
@@ -1472,6 +1487,7 @@ test("Review Decisions Keep Worksheet Effects And The Existing Restore Boundary"
         await submitChatMessageForTest(chatWindow, "Another edit.");
         assert.equal(footer.hidden, false);
         chatWindow.mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
+        chatWindow.mount.querySelector<HTMLButtonElement>(".revision-confirm")!.click();
         await waitForBackgroundWork();
         assert.equal(footer.hidden, true);
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
@@ -1580,6 +1596,7 @@ test("Preprocessing Keeps One Structured Plan Through Decisions And Later Restor
             .nextElementSibling!.classList.contains("human")
         );
         chatWindow.mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
+        chatWindow.mount.querySelector<HTMLButtonElement>(".revision-confirm")!.click();
         await waitForBackgroundWork();
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
         assert.equal(chatWindow.mount.querySelector(".chat-formula-inference"), null);

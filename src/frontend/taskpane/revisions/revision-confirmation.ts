@@ -1,66 +1,63 @@
-/* global HTMLElement, HTMLButtonElement, HTMLTemplateElement, HTMLTimeElement, KeyboardEvent */
+/* global HTMLElement, HTMLButtonElement */
 
 import type { ChatSessionSnapshot } from "../../../backend/chat-session/chat-session";
 import type { Component } from "../../../ui-component-library/component";
 import type { TaskpaneApp } from "../app";
-import { formatRevisionTime, renderMarkdown } from "../utils";
+import { formatRevisionTime } from "../utils";
 import html from "./revision-confirmation.html?raw";
 
-type RevisionConfirmationEvent = "open" | "close";
+export type ConfirmationEvent = "open" | "close" | "cancel";
 
-export class RevisionConfirmation implements Component<RevisionConfirmationEvent> {
+export class RevisionConfirmation implements Component<ConfirmationEvent> {
   private readonly title: HTMLElement;
-  private readonly affectedEdits: HTMLElement;
-  private readonly affectedEditTemplate: HTMLTemplateElement;
+  private clearHighlight?: () => void;
 
   constructor(
     private readonly mount: HTMLElement,
     private readonly trigger: HTMLButtonElement,
-    private readonly points: ChatSessionSnapshot["restorePoints"],
-    private readonly index: number,
+    label: HTMLElement,
+    point: ChatSessionSnapshot["restorePoints"][number],
+    count: number,
+    page: "chat" | "revisions",
+    pageMount: HTMLElement,
+    owner: { updateUIState(event: ConfirmationEvent): void },
     app: TaskpaneApp,
-    onRestoreComplete: () => void
+    private readonly showPreview: (card: HTMLElement) => () => void
   ) {
-    const point = points[index];
-    mount.classList.add("revision-confirmation");
-    mount.hidden = true;
     mount.innerHTML = html;
-    mount.id = `revision-confirmation-${point.id}`;
+    mount.className = "revision-confirmation";
+    mount.id = `${page}-undo-confirmation-${point.id}`;
+    mount.setAttribute("role", "dialog");
     this.title = mount.querySelector<HTMLElement>("h2")!;
     this.title.id = `${mount.id}-title`;
+    this.title.textContent = count === 1 ? "Undo this edit?" : `Undo ${count} edits?`;
     mount.setAttribute("aria-labelledby", this.title.id);
-    this.affectedEdits = mount.querySelector<HTMLElement>(".revision-affected-edits")!;
-    this.affectedEdits.hidden = index === 0;
-    this.affectedEditTemplate = mount.querySelector<HTMLTemplateElement>(
-      ".revision-affected-edit-template"
-    )!;
+    mount.querySelector(".worksheet-restore-text")!.textContent =
+      `“${point.sheetName}” goes back to how it was before ${formatRevisionTime.format(point.acceptedAt)}.`;
+    const historyRollbackText = mount.querySelector(".history-rollback-text")!;
+    historyRollbackText.id = `${mount.id}-history`;
+    mount.setAttribute("aria-describedby", historyRollbackText.id);
+    if (page === "revisions") {
+      const subject = count === 1 ? "edit is" : "edits are";
+      historyRollbackText.textContent = `The highlighted ${subject} removed from revision history, and chat returns to that point.`;
+    } else if (page === "chat") {
+      const edits = count === 1 ? "the edit" : count === 2 ? "both edits" : `the ${count} edits`;
+      historyRollbackText.textContent = `The highlighted messages and ${edits} are removed, and chat returns to this point.`;
+    }
 
-    const worksheetEffect = mount.querySelector<HTMLElement>(".revision-worksheet-effect")!;
-    worksheetEffect.textContent = `“${point.sheetName}” goes back to how it was before ${formatRevisionTime.format(point.acceptedAt)}.`;
-    const chatEffect = mount.querySelector<HTMLElement>(".revision-chat-effect")!;
-    chatEffect.textContent =
-      index === 0
-        ? "Chat and revision history return to the saved checkpoint."
-        : "Chat returns to the saved checkpoint, and these entries are removed from revision history.";
-
-    trigger.setAttribute("aria-controls", mount.id);
-    trigger.onclick = () => this.updateUIState("open");
+    label.textContent = count === 1 ? "Undo" : `Undo ${count}`;
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.onclick = () => owner.updateUIState("open");
     mount.querySelector<HTMLButtonElement>(".revision-cancel")!.onclick = () =>
-      this.updateUIState("close");
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !mount.hidden) {
-        event.preventDefault();
-        this.updateUIState("close");
-      }
-    };
-    trigger.onkeydown = closeOnEscape;
-    mount.onkeydown = closeOnEscape;
-
-    mount.querySelector<HTMLButtonElement>(".revision-confirm")!.onclick = async () => {
+      owner.updateUIState("cancel");
+    const confirm = mount.querySelector<HTMLButtonElement>(".revision-confirm")!;
+    confirm.textContent = count === 1 ? "Undo" : `Undo ${count} edits`;
+    confirm.onclick = async () => {
+      owner.updateUIState("close");
       for await (const snapshot of app.backend.chatSession.restoreToPoint(point.id)) {
         app.contentState.chatSnapshot.set(snapshot);
       }
-      onRestoreComplete();
+      if (page === "revisions" && pageMount.parentElement) app.navigate("chat_page");
     };
   }
 
@@ -68,30 +65,19 @@ export class RevisionConfirmation implements Component<RevisionConfirmationEvent
     return this.mount;
   }
 
-  updateUIState(event: RevisionConfirmationEvent): void {
+  updateUIState(event: ConfirmationEvent): void {
     if (event === "open") {
-      if (this.index > 0) {
-        this.affectedEdits.replaceChildren();
-        for (const affected of this.points.slice(0, this.index + 1)) {
-          const edit = this.affectedEditTemplate.content.firstElementChild!.cloneNode(
-            true
-          ) as HTMLElement;
-          const editTime = edit.querySelector<HTMLTimeElement>("time")!;
-          editTime.dateTime = new Date(affected.acceptedAt).toISOString();
-          editTime.textContent = formatRevisionTime.format(affected.acceptedAt);
-          edit.querySelector<HTMLElement>(".revision-edit-explanation")!.innerHTML = renderMarkdown(
-            affected.editExplanation ?? "Accepted worksheet edit"
-          );
-          this.affectedEdits.append(edit);
-        }
-      }
-      this.mount.hidden = false;
+      this.clearHighlight = this.showPreview(this.mount);
+      this.trigger.setAttribute("aria-controls", this.mount.id);
       this.trigger.setAttribute("aria-expanded", "true");
       this.title.focus();
-    } else if (event === "close") {
-      this.mount.hidden = true;
+    } else if (event === "close" || event === "cancel") {
+      this.mount.remove();
+      this.clearHighlight!();
+      this.clearHighlight = undefined;
+      this.trigger.removeAttribute("aria-controls");
       this.trigger.setAttribute("aria-expanded", "false");
-      this.trigger.focus();
+      if (event === "cancel") this.trigger.focus();
     }
   }
 }
