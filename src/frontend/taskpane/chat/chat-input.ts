@@ -7,12 +7,19 @@ import { app } from "../app";
 type ChatInputEvent =
   | { type: "text_updated" }
   | { type: "panel_resized"; maxHeight: number }
-  | { type: "clear" };
+  | { type: "clear" }
+  | { type: "accept_started" }
+  | { type: "accept_canceled" }
+  | { type: "action_finished" };
 
 export class ChatInput implements Component<ChatInputEvent> {
   private readonly input: HTMLTextAreaElement;
   private readonly sendButton: HTMLButtonElement;
+  private readonly stopButton: HTMLButtonElement;
+  private readonly stopLabel: HTMLElement;
+  private readonly stopNotice: HTMLElement;
   private readonly form: HTMLFormElement;
+  private stopState: "idle" | "running" | "stopping" = "idle";
   private maxHeight = 0;
 
   constructor(
@@ -22,6 +29,9 @@ export class ChatInput implements Component<ChatInputEvent> {
     this.form = mount.querySelector<HTMLFormElement>("#chat-form")!;
     this.input = this.form.querySelector<HTMLTextAreaElement>("#chat-input")!;
     this.sendButton = this.form.querySelector<HTMLButtonElement>("#chat-send")!;
+    this.stopButton = this.form.querySelector<HTMLButtonElement>("#chat-stop")!;
+    this.stopLabel = this.stopButton.querySelector<HTMLElement>(".chat-stop-label")!;
+    this.stopNotice = this.form.querySelector<HTMLElement>("#chat-stop-notice")!;
     const modelSelect = this.form.querySelector<HTMLSelectElement>("#chat-model")!;
     modelSelect.onchange = () => {
       app.backend.chatSession.setModel(modelSelect.value as MainModelId);
@@ -29,15 +39,39 @@ export class ChatInput implements Component<ChatInputEvent> {
     };
     this.form.onsubmit = async (event) => {
       event.preventDefault();
-      if (app.contentState.chatSnapshot.get().canSubmit) {
+      if (app.contentState.chatSnapshot.get().canSubmit && this.input.value.trim()) {
         const message = this.input.value;
+        const updates = app.backend.chatSession.submitMessage(message);
+        this.stopState = "running";
+        this.stopNotice.textContent = "";
         this.updateUIState({ type: "clear" });
-        for await (const snapshot of app.backend.chatSession.submitMessage(message)) {
-          app.contentState.chatSnapshot.set(snapshot);
+        try {
+          for await (const update of updates) {
+            app.contentState.chatSnapshot.set(update.snapshot);
+            if (update.type === "canceled" && update.inputToRestore !== undefined) {
+              this.input.value = update.inputToRestore;
+              this.resizeChatInput();
+              if (this.input.isConnected) this.input.focus();
+              this.stopNotice.textContent = "Stopped query.";
+            }
+          }
+        } finally {
+          this.updateUIState({ type: "action_finished" });
         }
       }
     };
-    this.input.oninput = () => this.updateUIState({ type: "text_updated" });
+    this.stopButton.onclick = () => {
+      if (!this.stopButton.disabled) {
+        this.stopState = "stopping";
+        this.renderActions();
+        app.backend.chatSession.cancelMessage();
+      }
+    };
+    this.input.oninput = () => {
+      this.stopNotice.textContent = "";
+      this.updateUIState({ type: "text_updated" });
+      this.renderActions();
+    };
     this.input.onkeydown = (event) => {
       if (
         event.key === "Enter" &&
@@ -73,7 +107,7 @@ export class ChatInput implements Component<ChatInputEvent> {
     let previousProvider: ModelProvider | undefined;
     app.contentState.chatSnapshot.subscribe((snapshot) => {
       this.input.disabled = !snapshot.canSubmit;
-      this.sendButton.disabled = !snapshot.canSubmit;
+      this.renderActions();
       if (snapshot.provider !== previousProvider) {
         modelSelect.replaceChildren(
           ...snapshot.modelOptions.map((model) => {
@@ -106,7 +140,25 @@ export class ChatInput implements Component<ChatInputEvent> {
       this.input.style.maxHeight = "";
       this.input.style.overflowY = "";
       this.resizeChatInput();
+      this.renderActions();
+    } else if (event.type === "accept_started") {
+      this.stopState = "running";
+    } else if (event.type === "accept_canceled") {
+      this.stopNotice.textContent = "Stopped the summary. Your changes were kept.";
+    } else if (event.type === "action_finished") {
+      this.stopState = "idle";
+      this.renderActions();
     }
+  }
+
+  private renderActions(): void {
+    const snapshot = app.contentState.chatSnapshot.get();
+    const showStop = snapshot.actionRunning && this.stopState !== "idle";
+    this.sendButton.hidden = showStop;
+    this.sendButton.disabled = !snapshot.canSubmit || !this.input.value.trim();
+    this.stopButton.hidden = !showStop;
+    this.stopButton.disabled = !showStop || this.stopState === "stopping";
+    this.stopLabel.textContent = this.stopState === "stopping" ? "Stopping…" : "Stop";
   }
 
   private resizeChatInput(): void {

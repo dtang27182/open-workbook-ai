@@ -658,7 +658,7 @@ test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (
     "Signed in to OpenAI · key …7f3a"
   );
   assert.equal(mount.innerHTML.includes("arbitrary-key-7f3a"), false);
-  assert.equal(mount.querySelector<HTMLButtonElement>("#chat-send")!.disabled, false);
+  assert.equal(mount.querySelector<HTMLButtonElement>("#chat-send")!.disabled, true);
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
@@ -777,10 +777,18 @@ test("Chat Input Submits Multiline Text Through Send And Plain Enter", (context)
   const input = mount.querySelector<HTMLTextAreaElement>("textarea")!;
   const send = mount.querySelector<HTMLButtonElement>("#chat-send")!;
   const draft = "First line\nSecond line";
+  const form = mount.querySelector<HTMLFormElement>("#chat-form")!;
 
+  input.value = "   ";
+  input.dispatchEvent(new window.Event("input"));
+  assert.equal(send.disabled, true);
+  form.requestSubmit();
+  assert.equal(submit.mock.callCount(), 0);
   input.value = draft;
+  input.dispatchEvent(new window.Event("input"));
   send.click();
   input.value = draft;
+  input.dispatchEvent(new window.Event("input"));
   input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
   assert.deepEqual(submit.mock.calls.map(call => call.arguments[0]), [draft, draft]);
 
@@ -1175,6 +1183,75 @@ test("Canceling Follow-Up Analysis Preserves Completed Worksheet Changes", async
   }
 });
 
+test("Composer Stop Restores A Submitted Draft Or Confirms Accepted Changes", async (context) => {
+  for (const accept of [false, true]) {
+    await context.test(accept ? "Accept analysis" : "Main query", { timeout: 5000 }, async (t) => {
+      const workbook = createWorkbook();
+      const chat = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
+      const { mount, session } = chat;
+      document.body.appendChild(mount);
+      t.after(() => mount.remove());
+      let signalRequestStarted!: () => void;
+      const requestStarted = new Promise<void>((resolve) => {
+        signalRequestStarted = resolve;
+      });
+      t.mock.method(globalThis, "fetch", async (_input, init) => {
+        if (accept && JSON.parse(init.body).stream) {
+          return createOpenRouterResponse(createSpreadsheetEditResponse(), true);
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+          signalRequestStarted();
+        });
+      });
+      const cancel = t.mock.method(session, "cancelMessage");
+      const input = mount.querySelector<HTMLTextAreaElement>("#chat-input")!;
+      const send = mount.querySelector<HTMLButtonElement>("#chat-send")!;
+      const stop = mount.querySelector<HTMLButtonElement>("#chat-stop")!;
+      const notice = mount.querySelector("#chat-stop-notice")!;
+      const draft = "  Lowercase the headers.\nKeep the remaining cells.  ";
+
+      if (accept) await submitChatMessageForTest(chat, draft);
+      const action = accept
+        ? runChatButtonForTest(chat, "#chat-accept")
+        : submitChatMessageForTest(chat, draft);
+      await requestStarted;
+      assert.equal(stop.hidden, false);
+      assert.equal(stop.disabled, false);
+      assert.equal(stop.type, "button");
+      assert.equal(send.hidden, true);
+      assert.equal(input.disabled, true);
+      assert.equal(mount.querySelector<HTMLSelectElement>("#chat-model")!.disabled, false);
+      stop.click();
+      assert.match(stop.textContent!, /Stopping…/);
+      assert.equal(stop.disabled, true);
+      stop.click();
+      assert.equal(cancel.mock.callCount(), 1);
+      await action;
+
+      assert.equal(stop.hidden, true);
+      assert.equal(send.hidden, false);
+      assert.equal(input.disabled, false);
+      if (accept) {
+        assert.equal(notice.textContent, "Stopped the summary. Your changes were kept.");
+        assert.equal(input.value, "");
+        assert.equal(send.disabled, true);
+        assert.deepEqual(workbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+        assert.equal(session.getSessionSnapshot().restorePoints.length, 1);
+      } else {
+        assert.equal(notice.textContent, "Stopped query.");
+        assert.equal(input.value, draft);
+        assert.equal(document.activeElement, input);
+        assert.equal(send.disabled, false);
+        assert.ok(!mount.querySelector(".chat-message.human"));
+        input.value += "Edited";
+        input.dispatchEvent(new window.Event("input"));
+        assert.equal(notice.textContent, "");
+      }
+    });
+  }
+});
+
 test("ProviderManager Owns Sign-In, Model Selection, And Provider Request Settings", (context) => {
   const routerStore = new OpenrouterKeyStore();
   const openAiStore = new OpenAIKeyStore();
@@ -1443,7 +1520,7 @@ test("Chat Window Retains Its Draft On Clear And Captures Multiline Submission B
       true
     );
     assert.equal(input.disabled, false);
-    assert.equal(send.disabled, false);
+    assert.equal(send.disabled, true);
     assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
     assert.equal(chatWindow.mount.querySelector("form"), form);
   } finally {
@@ -1871,6 +1948,11 @@ test(
       assert.equal(input.disabled, true);
       const requestCount = mocks.requests.length;
       const transcript = structuredClone(getChatStateForTest(chatWindow).transcript);
+      const stop = mount.querySelector<HTMLButtonElement>("#chat-stop")!;
+      assert.equal(stop.hidden, false);
+      stop.click();
+      assert.match(stop.textContent!, /Stopping…/);
+      assert.equal(stop.disabled, true);
       mount
         .querySelectorAll<HTMLButtonElement>(".chat-message-restore, #chat-send")
         .forEach((button) => {
@@ -1885,6 +1967,8 @@ test(
 
       finishAnalysis();
       await acceptance;
+      assert.equal(stop.hidden, true);
+      assert.equal(mount.querySelector("#chat-stop-notice")!.textContent, "");
       assert.equal(input.disabled, false);
       assert.equal(mount.querySelector<HTMLButtonElement>("#chat-send")!.disabled, false);
       assert.equal(mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.disabled, false);

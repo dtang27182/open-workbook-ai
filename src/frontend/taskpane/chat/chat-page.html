@@ -8,12 +8,17 @@
         <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
         <div class="chat-input-mount">
             <form id="chat-form" class="chat-form">
+                <div id="chat-stop-notice" role="status"></div>
                 <label class="visually-hidden" for="chat-input">Ask Open Workbook AI</label>
                 <textarea id="chat-input" rows="1" placeholder="Ask about the active worksheet" autocomplete="off"></textarea>
                 <div class="chat-form-actions">
                     <label class="visually-hidden" for="chat-model">Model</label>
                     <select id="chat-model" class="chat-model-select"></select>
                     <button id="chat-send" class="btn btn-send" type="submit">Send</button>
+                    <button id="chat-stop" class="btn btn-secondary btn-stop" type="button" hidden>
+                        <span class="chat-stop-icon" aria-hidden="true"></span>
+                        <span class="chat-stop-label">Stop</span>
+                    </button>
                 </div>
             </form>
         </div>

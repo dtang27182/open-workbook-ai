@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Pane - Cancel Request</title>
+<style>
+  :root {
+    --accent: #0F6CBD; --accent-hover: #115EA3; --accent-tint: #EFF6FC; --accent-tint-stroke: #DCEAF7; --accent-stroke: #C7DCF0;
+    --ink: #1B1B1B; --ink-secondary: #5C5C5C; --ink-tertiary: #616161;
+    --surface: #FFFFFF; --surface-alt: #FAFAFA; --surface-bubble: #F7F7F7; --surface-hover: #F5F5F5;
+    --stroke: #E3E3E3; --stroke-control: #D1D1D1;
+    --success: #0E7A0B; --success-tint: #F1F8F1; --success-stroke: #CFE8CF; --success-ink: #0B5A0B;
+    --danger: #A4262C; --danger-tint: #FFF6F6; --danger-stroke: #F1D3D4;
+    --warning: #C29200; --warning-tint: #FFF9EC; --warning-stroke: #F3E4C0; --warning-ink: #7A5A00;
+    --disabled: #C8C6C4;
+    --font-mono: Consolas, "Cascadia Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #EFEFEF; font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif; -webkit-font-smoothing: antialiased; color: var(--ink); }
+  code { font-family: var(--font-mono); font-size: 12px; }
+
+  /* ---------- canvas ---------- */
+  .page { padding: 56px 48px 64px; display: flex; flex-direction: column; gap: 36px; }
+  .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #616161; font-family: var(--font-mono); }
+  h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
+  h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  .lede { margin: 0; font-size: 14px; line-height: 1.55; color: #5C5C5C; max-width: 820px; }
+  .row { display: flex; flex-wrap: wrap; gap: 36px; align-items: flex-start; }
+  .frame { display: flex; flex-direction: column; gap: 12px; width: 350px; }
+  .frame-label { font-size: 12px; font-weight: 600; color: var(--ink-secondary); font-family: var(--font-mono); }
+  .frame-label b { color: var(--accent); }
+  .notes { font-size: 12.5px; line-height: 1.5; color: #444; margin: 0; padding-left: 18px; }
+  .notes li { margin-bottom: 4px; }
+  .api { font-family: var(--font-mono); font-size: 11.5px; color: #5C5C5C; background: #fff; border: 1px solid var(--stroke); border-radius: 6px; padding: 8px 10px; line-height: 1.5; }
+  .api b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- pane ---------- */
+  .pane { width: 350px; height: 600px; background: var(--surface); border: 1px solid #D6D6D6; box-shadow: 0 2px 8px rgba(0,0,0,.06); display: flex; flex-direction: column; overflow: hidden; font-size: 13px; }
+  .office-bar { flex: 0 0 auto; height: 32px; background: #F3F3F3; border-bottom: 1px solid #E1E1E1; display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: #424242; gap: 8px; }
+  .office-bar .x { margin-left: auto; color: #616161; }
+  .nav { display: flex; align-items: center; gap: 6px; padding: 4px 12px 0; border-bottom: 1px solid var(--stroke); }
+  .mark { display: block; width: 20px; height: 20px; border-radius: 4px; flex: 0 0 auto; }
+  .tab { padding: 7px 10px 8px; border-bottom: 2px solid transparent; color: var(--ink-tertiary); font-size: 13px; }
+  .tab.on { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .count { margin-left: 3px; padding: 1px 6px; border-radius: 8px; background: var(--accent-tint); color: var(--accent); font-size: 11px; font-weight: 600; }
+  .avatar { margin: 0 0 4px auto; width: 24px; height: 24px; border-radius: 50%; background: #E8EBF0; color: #444; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .scope { display: flex; gap: 6px; align-items: center; padding: 7px 12px; background: var(--surface-alt); border-bottom: 1px solid #EFEFEF; color: var(--ink-tertiary); font-size: 11.5px; }
+  .scope .s { flex: 1; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clear { padding: 3px 7px; color: var(--ink-secondary); font-size: 11.5px; font-weight: 600; border-radius: 4px; }
+  .msgs { flex: 1 1 auto; display: flex; flex-direction: column; gap: 14px; padding: 14px 12px; overflow-y: auto; min-height: 0; }
+  .msg { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.5; }
+  .msg .t { padding: 8px 10px; overflow-wrap: anywhere; }
+  .msg.system .t { align-self: flex-start; max-width: 92%; background: var(--surface-bubble); border: 1px solid #ECECEC; border-radius: 8px 8px 8px 3px; }
+  .msg.human { align-self: flex-end; max-width: 86%; line-height: 1.45; }
+  .msg.human .t { background: var(--accent-tint); border: 1px solid var(--accent-tint-stroke); border-radius: 8px 8px 3px 8px; white-space: pre-wrap; }
+  .msg .t code { padding: 1px 5px; background: var(--accent-tint); color: var(--accent); border-radius: 3px; font-weight: 700; font-size: 11.5px; }
+  .working { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 6px; background: var(--surface-alt); font-size: 12.5px; font-weight: 600; }
+  .dot { flex: 0 0 auto; width: 7px; height: 7px; background: var(--accent); border-radius: 50%; animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: .3; transform: scale(.7) } 50% { opacity: 1; transform: scale(1) } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  .caret::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0 } }
+  .decision { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--success-stroke); border-radius: 6px; background: var(--success-tint); color: var(--success-ink); font-size: 12px; }
+  .decision i { width: 14px; height: 14px; border-radius: 50%; background: var(--success); color: #fff; font-size: 9px; font-style: normal; display: flex; align-items: center; justify-content: center; }
+  .divider { display: flex; align-items: center; gap: 8px; }
+  .divider .l { flex: 1; border-top: 1px solid var(--stroke); }
+  .divider .c { color: var(--ink-tertiary); font-size: 11px; }
+  .divider .c::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--accent); }
+
+  /* composer */
+  .composer { flex: 0 0 auto; border-top: 1px solid #E8E8E8; padding: 10px 12px 11px; background: var(--surface-alt); display: flex; flex-direction: column; gap: 8px; position: relative; }
+  .ta { min-height: 34px; padding: 7px 10px; background: var(--surface); border: 1px solid var(--stroke-control); border-radius: 6px; font-size: 13px; line-height: 18px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ta.ph { color: var(--ink-tertiary); }
+  .ta.disabled { border-color: var(--stroke); color: var(--ink-tertiary); }
+  .ta.focus { border-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+  .actions { display: flex; align-items: center; gap: 6px; }
+  .model { padding: 5px 7px; background: var(--surface); border: 1px solid var(--stroke); border-radius: 4px; font-size: 11.5px; font-weight: 600; color: var(--ink); }
+  .model.disabled { color: var(--ink-tertiary); }
+  .btn { margin-left: auto; padding: 6px 14px; border-radius: 4px; font-size: 13px; font-weight: 600; border: none; font-family: inherit; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  .btn-send { background: var(--accent); color: #fff; }
+  .btn-send.disabled { background: var(--disabled); cursor: default; }
+  /* NEW: stop button. Same footprint as Send, secondary styling so it reads as a control, not a primary action. */
+  .btn-stop { background: var(--surface); color: var(--ink); border: 1px solid var(--stroke-control); padding: 5px 13px; }
+  .btn-stop:hover { background: var(--surface-hover); }
+  .btn-stop .sq { width: 9px; height: 9px; border-radius: 2px; background: var(--ink); }
+  .btn-stop.pending { color: var(--ink-tertiary); cursor: default; }
+  .btn-stop.pending .sq { background: var(--disabled); }
+  .btn-stop.hover { background: var(--surface-hover); outline: 2px solid var(--accent-stroke); outline-offset: 1px; }
+  /* NEW: transient status line (frontend-only, not part of transcript) */
+  .notice { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-secondary); }
+  .notice[hidden] { display: none; }
+  .notice::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-tertiary); flex: 0 0 auto; }
+  .new { outline: 2px dashed #E3008C; outline-offset: 3px; border-radius: 4px; }
+  .legend-new { display: inline-block; width: 14px; height: 10px; outline: 2px dashed #E3008C; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+
+  /* tables */
+  table.map { border-collapse: collapse; font-size: 12.5px; background: #fff; max-width: 1180px; }
+  table.map th, table.map td { border: 1px solid var(--stroke); padding: 8px 10px; text-align: left; vertical-align: top; line-height: 1.45; }
+  table.map th { background: var(--surface-alt); font-weight: 600; }
+  .yes { color: var(--success-ink); font-weight: 600; }
+  .no { color: var(--danger); font-weight: 600; }
+  .card { background: #fff; border: 1px solid var(--stroke); border-radius: 8px; padding: 16px 18px; max-width: 1180px; }
+  .card ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+  pre.code { margin: 8px 0 0; background: #1E1E1E; color: #D4D4D4; padding: 12px 14px; border-radius: 6px; font-size: 12px; line-height: 1.5; overflow-x: auto; }
+  .demo-controls { font-size: 12px; color: var(--ink-secondary); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header style="display:flex;flex-direction:column;gap:6px">
+    <div class="eyebrow">Mockup · open-workbook-ai main @ 9c7c837 “Support cancellation of chat model requests”</div>
+    <h1>Cancel an in-flight model request</h1>
+    <p class="lede">While a model request runs, the composer’s <b>Send</b> button becomes <b>Stop</b>. Every screen below shows only what the backend already does on cancel: <code>ChatSession.cancelMessage()</code> aborts the active request, and the action stream ends with one <code>{ type: "canceled", inputToRestore? }</code> update. No backend changes are assumed. <span class="legend-new"></span>marks new UI.</p>
+  </header>
+
+  <!-- ===================== Interactive ===================== -->
+  <section>
+    <h2>Try it</h2>
+    <p class="lede" style="margin-bottom:14px">Type or keep the sample question, press Send, then press Stop while it streams. Let it finish to see the normal path.</p>
+    <div class="row">
+      <div class="frame">
+        <div class="pane" id="demo">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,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" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">2</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs" id="demo-msgs">
+            <div class="msg system"><div class="t">Revenue grows 4% a month in <code>B4:M4</code>. Costs are linked to headcount in row 9.</div></div>
+          </div>
+          <div class="composer">
+            <div class="notice" id="demo-notice" hidden>Stopped. Your message is back in the box.</div>
+            <textarea id="demo-input" class="ta" rows="2" style="resize:none;font-family:inherit;outline:none">Why does EBITDA dip in July?</textarea>
+            <div class="actions">
+              <span class="model" id="demo-model">GPT-5.1 ▾</span>
+              <button class="btn btn-send" id="demo-btn" type="button">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="max-width:420px;font-size:13px;line-height:1.55;color:#444">
+        <p style="margin-top:0"><b>What happens on Stop (main query)</b></p>
+        <ul class="notes">
+          <li>Your message, the “Working…” row and any streamed text are removed. The backend splices the transcript back to its length before submit, so the chat looks exactly as it did.</li>
+          <li>The text you sent goes back into the box (<code>inputToRestore</code>) and keeps focus, so you can edit and resend.</li>
+          <li>The one-line notice above the box lives in the frontend only. It is not a transcript item, and it clears when you type or send.</li>
+          <li>The potential restore point is discarded, so nothing appears in Revisions.</li>
+          <li>LLM history is untouched, so the model never sees the canceled turn.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== States ===================== -->
+  <section>
+    <h2>States</h2>
+    <p class="lede" style="margin-bottom:14px">A model call is in flight in four places. Each ends differently on cancel.</p>
+    <div class="row">
+
+      <!-- 1 streaming -->
+      <div class="frame">
+        <div class="frame-label"><b>1</b> · Main query streaming</div>
+        <div class="pane">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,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" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">2</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs">
+            <div class="msg system"><div class="t">Revenue grows 4% a month in <code>B4:M4</code>. Costs are linked to headcount in row 9.</div></div>
+            <div class="msg human"><div class="t">Why does EBITDA dip in July?</div></div>
+            <div class="msg system"><div class="t caret">July adds three hires in <code>H9</code>, which raises payroll by $42k while revenue only grows</div></div>
+            <div class="working"><span class="dot"></span>Working...</div>
+          </div>
+          <div class="composer">
+            <div class="ta disabled ph">Ask about the active worksheet</div>
+            <div class="actions"><span class="model disabled">GPT-5.1 ▾</span><span class="btn btn-stop new"><span class="sq"></span>Stop</span></div>
+          </div>
+        </div>
+        <ul class="notes">
+          <li>Shown whenever <code>actionRunning</code> is true for a submit. Input and model picker stay disabled as today.</li>
+          <li>Also covers “Creating proposed change…” and “Creating new sheet to model scenario…”, which are still the same streamed request.</li>
+        </ul>
+        <div class="api"><b>click</b> → chatSession.cancelMessage()</div>
+      </div>
+
+      <!-- 2 after cancel -->
+      <div class="frame">
+        <div class="frame-label"><b>2</b> · After Stop (main query)</div>
+        <div class="pane">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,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" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">2</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs">
+            <div class="msg system"><div class="t">Revenue grows 4% a month in <code>B4:M4</code>. Costs are linked to headcount in row 9.</div></div>
+          </div>
+          <div class="composer">
+            <div class="notice new">Stopped. Your message is back in the box.</div>
+            <div class="ta focus">Why does EBITDA dip in July?</div>
+            <div class="actions"><span class="model">GPT-5.1 ▾</span><span class="btn btn-send">Send</span></div>
+          </div>
+        </div>
+        <ul class="notes">
+          <li>Transcript rewinds to before the submit. No “canceled” bubble, because the backend leaves none.</li>
+          <li>Text comes from <code>inputToRestore</code>. Send is enabled again.</li>
+        </ul>
+        <div class="api"><b>final update</b> { type: "canceled", inputToRestore: "Why does…" }<br>workflowState unchanged · canSubmit: true</div>
+      </div>
+
+      <!-- 3 stopping pending -->
+      <div class="frame">
+        <div class="frame-label"><b>3</b> · Stop pressed, waiting to settle</div>
+        <div class="pane">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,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" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">2</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs">
+            <div class="msg system"><div class="t">Revenue grows 4% a month in <code>B4:M4</code>. Costs are linked to headcount in row 9.</div></div>
+            <div class="msg human"><div class="t">Set July hires to 1 and show the effect</div></div>
+            <div class="msg system"><div class="t">I’ll reduce <code>H9</code> from 3 to 1. EBITDA in July rises to $118k.</div></div>
+          </div>
+          <div class="composer">
+            <div class="ta disabled ph">Ask about the active worksheet</div>
+            <div class="actions"><span class="model disabled">GPT-5.1 ▾</span><span class="btn btn-stop pending new"><span class="sq"></span>Stopping…</span></div>
+          </div>
+        </div>
+        <ul class="notes">
+          <li>Shown from the click until the action stream ends. One click only; the button is disabled.</li>
+          <li>Needed because the click can land during an Excel step (e.g. building the Diff sheet after the stream completed). Those steps aren’t abortable, so the action may finish normally. If the stream ends without a <code>canceled</code> update, just render the result (here, the Accept / Reject footer) and drop the pending state.</li>
+        </ul>
+        <div class="api"><b>no canceled event</b> → normal completion, no notice</div>
+      </div>
+
+      <!-- 4 clarification -->
+      <div class="frame">
+        <div class="frame-label"><b>4</b> · Stopped a clarification reply</div>
+        <div class="pane">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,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" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">2</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs">
+            <div class="msg human"><div class="t">Add a hiring scenario</div></div>
+            <div class="msg system"><div class="t">How many hires per month, and starting when?</div></div>
+          </div>
+          <div class="composer">
+            <div class="notice new">Stopped. Your reply is back in the box.</div>
+            <div class="ta focus">2 a month from March</div>
+            <div class="actions"><span class="model">GPT-5.1 ▾</span><span class="btn btn-send">Send</span></div>
+          </div>
+        </div>
+        <ul class="notes">
+          <li>The question stays and the chat is still waiting for an answer (<code>awaiting_clarification</code>). Sending again answers the same question.</li>
+          <li>Same Stop button during the request as in state 1.</li>
+        </ul>
+        <div class="api"><b>final update</b> { type: "canceled", inputToRestore: "2 a month…" }</div>
+      </div>
+
+      <!-- 5 scenario comparison -->
+      <div class="frame">
+        <div class="frame-label"><b>5</b> · Stopped a scenario comparison</div>
+        <div class="pane">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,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" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">2</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs">
+            <div class="msg human"><div class="t">Model a 10% price increase on a new sheet</div></div>
+            <div class="msg system"><div class="t">I created <code>Scenario 1</code> with prices in <code>C4:C12</code> raised 10%.</div></div>
+            <div class="msg system"><div class="t">Scenario created. Comparison canceled.</div></div>
+          </div>
+          <div class="composer">
+            <div class="ta ph">Ask about the active worksheet</div>
+            <div class="actions"><span class="model">GPT-5.1 ▾</span><span class="btn btn-send disabled">Send</span></div>
+          </div>
+        </div>
+        <ul class="notes">
+          <li>During “Creating comparison between new scenario against baseline…” the button is Stop.</li>
+          <li>The scenario sheet stays in the workbook. The backend adds the “Scenario created. Comparison canceled.” message itself; no frontend notice and nothing to restore into the box.</li>
+        </ul>
+        <div class="api"><b>final update</b> { type: "canceled" } · no inputToRestore</div>
+      </div>
+
+      <!-- 6 accept analysis -->
+      <div class="frame">
+        <div class="frame-label"><b>6</b> · Stopped analysis after Accept</div>
+        <div class="pane">
+          <div class="office-bar">Open Workbook AI<span class="x">✕</span></div>
+          <div class="nav"><img class="mark" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAARGVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAADoAEAAwAAAAEAAQAAoAIABAAAAAEAAABAoAMABAAAAAEAAABAAAAAAEZRQrAAAAHLaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOmV4aWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vZXhpZi8xLjAvIj4KICAgICAgICAgPGV4aWY6Q29sb3JTcGFjZT4xPC9leGlmOkNvbG9yU3BhY2U+CiAgICAgICAgIDxleGlmOlBpeGVsWERpbWVuc2lvbj45NjA8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpQaXhlbFlEaW1lbnNpb24+OTYwPC9leGlmOlBpeGVsWURpbWVuc2lvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+CqXyfowAABMoSURBVHgB7VoLlFXVef7P6965837B8JphUHyAIMPDV6wxBG218QURTdslGAMkTWKWKV21re2qraba6GpsV+zylVS7KpEhAQQMYIAQoUVEEAQEBgGF4TnvuTN37uuc0+/b55x770yGq7ZNl7Gzh/Paj3///7f/194XkaEyhMAQAkMIfEYQKJ668P7qS+4r+STi6J+k86e5b3nDveVpXX8wVmRf/En4/MwAkHCdmbZljE5r5h3/DwGYa2D1H3AdW8Rxvlo8fu6wjwvCZ0IDwg0l97tG6POSTolrWaNTJWWPfVwAjI/b8dPaL9yw4Fu2oT/piuPL4oro+jSrZmrpSHP8lu7u99L5eNfyNX5a2+rrv1DQUjH22pRmPODoxi2u64i4EJyFEmm6aIYpup3abtjpJwq6Yhs6ji7rUu0Dbr91ABRM/sM/cqzCP3NM63LXhc3bAxZYg0i+VJpuAgtddMc5EUqnnonuqntc5GGglS2/dSZQVDO52RVjhzh2G1Z9vBhmsVAD1MrnCK8Zojl2TLPTLwOGf4A6rE2deiqaFd1787EaWJ39nj59kXWkNlnUufLFzmztp+Mtctm8Ojtkfd/R9bvh/j2mKJFuYNXtt8xE3zdje5fszMdtXgCq58wZ2WPKMtGlHmhvDMX1pSE3taV11apfQzLfJL/hNsOact+/upZ5j7gwB2X79s5w9NxN0abVrd9d11h5Nt3qLrnlmx2D8ZEXgKIvz56fjOgvuum0siXN07QjetpdbTqhn9Ydcnfs378sORjh/8u6kktnV8UjlTtd0xirOU6flUxdF9v70s77tixZnCqSxQiOqWQsfe/y35n/y4F85c0DXLHDSCzgaBxxbRtK5gjuF6bD+gOJUHLL+5PS2wvvvOOvK+bOnQwfnBfMgRP/b3w3zm00vrbx5bHRgyvadCf9T6Jbotn2Cgo/f+uLt6XKtCeThjNSKw7VaSFt7mBzmoNVZuocxxUXfpKiMcr4ocaFqimBdb3BNfWGtJ16KHLX7DeLbVlm2uHXOle+8kGGxm/g5etvNk7sM9O3rTJSc9KOO/obe5ZPfeaWxqXW8PAjmiv/9rD7sH5gh/yFroP9JCOFI6YbsgZjJT8AGsipAgQoPEMMiwIC79AOYgSAwo4p1zumfn0yHX808pU5vzSS9tKyLn3DyY0r2rxB/7P7wi3LL44XJL7k6s4dPVrySr3QKrBpmrD5to6eW+XEKz8yyucvi+/9cPuZd39vomYlZ9gp+ATFsgvWg0ShPx/5AXBdT2IKqWsQFgaAd9PMJl1KNQgT6NNExNDKHc2ZbYf12W1VbnPh3XPWaY7bWNFsbm3etqyv//T5vxZtXV0XD/fe7Bjul2Na3+e0iFnk2Jgn5Ui6L4EpMbGFVQ5rC+c2Ni5ZdtddXwNFpzV+7xNGcciURAqfEAHd1EINMl1+ADiAk5AGfEBdVbVECgrk0OmT4iQTAiTEQMjRqBkEgYVg4YNBydW1MbYhCzTbXdBalz4QqZv7aqgv8bPvrpq26+EBCQmHsizYsKQmXqrf4OjOnb1G9xekwCynoHYadONJf0GDyTAHVlkPmVfZF8TXz3zj+dVV4dCMmpLSuwx0OeUmuW6Kf129qCn63fID4PgmAGJUpxunTpMf3LtI3jx8UH6+c4ds2LtHDp5sljTAYSEQ/FNcYoxaIWRrWCO4En0CPNQEO6L/6eN373k7krz9Z0W2+2wQUudte/kGvcD4ap84s9yw1EBpMSfGxhMeTSIcmCDmcgAK6fOpJ9NSW1Z93U11o66bVjJKLrEqZHPbEXnuxDYJaxZHnrfkB0D3TYAoIl7YyLiKoAGzJjeoK55Myu4PjsrCZ/5ZznV1SSyRkJ7eHm5GkIsgGUFOrjSIAKQZQxFNRDMd3b1aL7Ku7o2n60D5O/dtX3JNMuL+3Aa3dgJ9EnSyZJsTs3giOPA55IFCl5hhWJsupWZE/rjuGhlXWCFhRIGgcDwXgwuvFsWnEbQHz/wABL34pGor9aZMVHBNCkIhufriS2VYWZncM3OW3Hz5dHntnR2ydtdOeefo+xKNxcQEEA6YUBrIYWQET9dV9nkVa+CqZmhhy0rF4vxUxWPaX2nUUI/KIOz4wmppKB0lU7DSm9oOy7F4u1xaPJwEfb7AGTdDPh0lPj48CDOVmZf8AKgwiL4cTYq5dsQJWQ21TGNlTEw6eWy9uh68/U5lGi9t3ihPrVkpRZYlXVEkjwQCfkNpBsc6CkkSdgMnFag1dcACzWIjrMbNGz1DJhePkKpQEfp7hRaBMKg+PG6CluDJWoV6UPFrz/wAiAECmIDC45aLq1fn0/OZ4Be1g6BMGFMrt15xpfx05zZZ8cCfy7amg7Jm51uy7dBBae3sFEsPoXN2L6ZhHqo3jEfGRMplUslImVE2RqLpuDSe2SPXldcrhxtoX+BvctyCz4z38HgF7/znL1a/Dv5HfgAQBjkBMSYG7bDvDlwVRcX9aLGdV1A4IQf2JZAlp225aOQoaMY4WXTjzXK85Zy8sGG9PLpiqSCGBENgBq6MjVTKgtqrZVxBuYQNz573dJ9SNp+EM424QeLqc+QvDIlQ7YMSd1LSnooFn94z29yvPj8AtDyuEgQywiHl+Scv/pYSZubESfL5CZfJpLp6ODxNQn5uQMEJQLZ4JsJvrl7dsOHyxcsb5JHlr6j9heoH5myMGVlQKpcW4TgP754m6VBg0sqlx8VQksMJ0sm5EnfScrKvU97rPSf7e87IsVi7dKbiYgFiFsXTABqqAbePAIDdMDnms7Gat11zrdw763flFwh/y7ZtlSdXrZDiSIG0dXVKbdUwuXp8k0yE6hcVRBR9y4BkGeSzQiRScICIFG7Kq6OVUtM8YTljti9F5ZeF/T078S+WTsrJRJcc6W2T93tbZfHBNdJrJ6XKikg9tIj+4v3eFllx5l0JAwYCyo3cYCU/AJqJucEC7mSqsrxcbp1xlbpI9ERbq+w6ekQe/Pcfy6Y978iWA/uhCZZMqR0rsxqmKdXVwXQBnCDpKHviG6XF+NzCr0w752QfFNpyGuq/Dyt7FCu7r+esnE1Gkd7bEseehJFh/ujpMJ8KqbYKMw62K4WMQlHwb5mFyK38GBpANuAJ1CgHuTeLUk8wVls9TF0/WL1cFt54k9xz/Sx5+3CTvHFgn7zyn29IEzLGaG+vzPuXp+SGSVPkmosukYtHjZEwIoEqPlNklH7Um0Xg+BIIbx1yECq9u/uktCdj8uzxbTIyDBMprpHbh09E3K+Slef2yrG+DrmirDYDaK7pKJxJlFc/NNTs6pZfA+gDAufiLVFmpFJTMo1ZbEygIUQOLy2T359+hbrYceWON+Xrz/9Qaiur5SdbNsv3lzdKeUmplCCZMrGJAXlVcHqjwuiRWJs8emSjnEl049tQq1oHle5I98n3LrpZKrHCuYXaEURSsgcUMs0BmCqXRbULkxusfAQAyPNJlnQVxewEucQQz3Es57VxBdiZwJREIlJaVCSP/cE8mLwuLd1d8u6Hx2TJll9BhffCOoMowCdSWoy7tqJeLoxUYbWLESpN2Rc9LXt7TkshszwwooDnDFgYzpi1pAG8qUZ0YOECnUcF8gOAMKjI8o6ZKISiF2iF+sIN9RodXqZwFKIBgUEYjGHjVAzHOAwawjTaxAbqx5teB036Bjg4XAnQH1dYKTMrL1R1gWQpBSi6erX+3Vtf5g4UjoVZSvDOb/qeYBTH+mTY1K/kB4COF39E2UDau3b3Lpn/9D/K1HEXymWja2U84vuoyiql/szaWHLjMb+zjAMM8gvG4owCikH2CCzBS4T47WmRNze/c0sufZoJZ01Dug7E/dOJKK5u+QB+YT80hxqkhFdMZDnJpZcfAL+nIoLVrEYCxA3Jy7DnM+3tkoTtVhQXy+m2NuxaLbXKE8fUSf3w4VJTVoGIgLQXOYLn9GgWPkE+Mx++f0IdwWYJnnwnsBSST+YKFLQl2SPNCIN7oqfkRF8XwuAq5Tg1aFYpUufagjKpMAul2e2EJpDK+Ut+ALAdDpIaRoCrLpkgzy76NpdIZYTN7W3SdOqkPLTkJTnV0S7P/WKdnO3uxJG9LcPLysWyQtgQ9cmKt7fLlLp6GV1RibyhEGGRaTBg9QyMsQ4rRYA8brnb67bj0gJhd0PIToS0x45tkjZEgz5kedSCSoS/mJ2ScsT+u0c0yIhwiQqDRf4ucX3LQYxtRqJD+LiEgyORHwD/RChgLO2HQeJZUVyirskQ7Ievvyazr7xGvnPTrdIe7ZZm5AdNZ07J+nd3y55jR+TJV5dLb7wPubzumQzO6AxmjjhTYeFJEx3gB4gCTx7dDMF7JIbsjoctdI8slxQOlwuqK6UGglJ4CvqT0+/I4VirfA6OUxWC6heaBTVJaZOqzrYFffjMD0Buz5x35YnVZN6qEZiU/xNVJcIcr8vrL5ARMIPNB/bKpr/5nqTQ58PWFmhMs6x9Z5fvG/xV4SKhkOUJiPM3FlwMQYsR9orkQO8Zea75LblzxORMkqO0B/25RU75Qgd+g3QCoTN4KM367wCAk0SuvhpKIhmKnCanoD7Q5oARqimdncODSZRAYxoATE1Zpbz4q43g1ANAxzrz0J1R4EvDJ+QQBije5JKAlkRg0JkwCDFZfBI5Y3xQ2ZYDM01ssJJfA6h/ahxuEDI4DM31xCSqTGRQ+uA+p57geMBgl0gwM4DSACipkhbVXto2cB7OlVsyw1GpVj0HDdMP2UF/rMegJT8AzAMUT8APNrvv+IcqAtRgT8CYXg0/UIZEh06L9sqSyzT3Bfx1lrav2gI0FChZgdnKKk/8fj2Vb2CLCrMQUAnKLigIMCjebjCG9DmKDVGPnUCkiKs9QzBvMC17Dyz5AVDHNJ7S6RDwUHOz/G3jy9KbSkoaCQ6TjUg4jPPATmnBIcd/4NBjJOx/NHKDMdgdHm9rUQem3DSNQgQoRC6hI3YTGK9kE3RGm2CRKBcTIIbZTqTBCXj7HV3N8PoJFRHaUdeN90PY8fVgZ7j4wGpsiWlEtjontJA1pgCGyhIUSIApsJ0BCOQHQPlgj4KNbO62mV+UZxbdL9G+mHTjvK8j1iNt0R75k5eel3GI/eOH1cgpPzR2os9ZAHO2rV1ueeIRHFiaUohdYSXOD/vicTHUXsATmbkF9/ZNPS3yOKJAD1aTOz14EOmDoN2phCw5s1tKIFiREZIyhL4RoRLUxyVqJGXeqOk4OguptggOUgrNkKw7d1BeOPGmFPBUGKrFa7DyEQBANQNNpfrBkJjcVGGVeY3zKVbCFG6cMk3uRxjMLev37JJvvPC0vLr4LyUJjWlFjtDSHZWt2Da/gQt25XfH6mGeQqMQO7sxUm4WSDHCXCmeh7HKr0D4xy+6SYW+XPpLUX8I5wE8JM0U8os1o1fJLWC9f4XfGHCQ27f/O4fxUkB4Khs4KTbQATqI6wxzLF7iBJ+BGXkibOCqh2ZEQjjc9MuIigp5GrkDUjtVQ6rM8sYUlsqsqvFBN/U8i9SWc/AI3NNjT0LW0Uw4jiXLE7lCX/AcSKzYz1qb6h/cArMLvvs//URI6Q8JYtJBC6o9NtiafVPjAI4NFWd9kFUmktgLsJs/O/0L/YkX8tAEwQKB2E2pMJ7ZkjPH+Vkiwx4I7H4eAPJrAH8c5ey+4IEHzvX0ZIrMe7svdqVUHoMKsIAJsBLEZY8eOfe5woMjBvNTnnzZKB7wgO5KuEB+b3GCL88EgtyEfc9X8gOgTiy8ZeIEbTjbf6/5uLIvqrcFf0CfkEDuH0Wq24kTY7JAtbfg5FLwzEAmo6YBkBba2VHLJKI8fAUEHm4eiIFq+5xT3XlwwnNDHoLwlCqO6MA5OrBXSCN1pjl4PURasY8YCNZgIOQHwF8ZagG3w2t27ZB1u3dCJuzQGN8hiIFzgB5EhEPNJ+RHr69XOT6TEIITh184g6hww989BB8QQp2ldoadPT1qnMKXXAEn/rDShPO+v39/g9reMsXlr808HmtP9MpfNa1V+FBIAkAgGC1SOC984L2VSja2qVGqjyshPzdRqzKY9KjLD0BAgBS4QDDSxID/lsZFo/ozLHbi/C+zjGCCa0yAdjQdwjuKqsMT/U0Akqvy+L8MaiW3dx5X7dQkah2fpH883unLgTpqD8n7hSfCngl4FstqjvH+vE453f1R3iM/ALkHgvydFP+CaOKJlyVOBkxyFhR08Id453+sZztBCC6c1LHaYbpI2mindgWC5zKtaPvklfD+e8AHx5BswILfzHXzipbzM1RQh2deAPAfjo4oO4U6U3r1W7FPMZiAtDLOjR8suX3YMUBCtbERF8zHTabV/x5Ja+5JEwmMhd8YSM1bTeKEfhjPlRxY/CkyLUEPL9LkjOB48J+yowcG0uB3XgB616zeVDznjq+4evgKeBjIGcQSPPnq+Ue8BNPjlbGMxzCqa+472lhUG9oNN6nr1kv8PTjaXr6mRNq/DUYvCH4lJUXac84kahYvYR44PzigzJjb271Ai1QI5zxoS6U/7GtLvABiQ2UIgSEEhhAYQmAIgSEEhhAYQmAIAR+B/wIzFg6BtxVPdwAAAABJRU5ErkJggg==" alt="" width="20" height="20"><span class="tab on">Chat</span><span class="tab">Revisions <span class="count">3</span></span><div class="avatar">DT</div></div>
+          <div class="scope"><span class="s">Active worksheet</span><span class="clear">Clear chat</span></div>
+          <div class="msgs">
+            <div class="msg human"><div class="t">Set July hires to 1</div></div>
+            <div class="msg system"><div class="t">I’ll reduce <code>H9</code> from 3 to 1.</div></div>
+            <div class="divider"><span class="l"></span><span class="c">Restore point · 10:42 AM</span><span class="l"></span></div>
+            <div class="decision"><i>✓</i>Accepted changes.</div>
+          </div>
+          <div class="composer">
+            <div class="notice new">Stopped the summary. Your changes were kept.</div>
+            <div class="ta ph">Ask about the active worksheet</div>
+            <div class="actions"><span class="model">GPT-5.1 ▾</span><span class="btn btn-send disabled">Send</span></div>
+          </div>
+        </div>
+        <ul class="notes">
+          <li>During “Analyzing accepted changes...” the button is Stop.</li>
+          <li>Accepted cells and the restore point stay (Revisions count goes up). Only the analysis message is skipped. The notice is worth it here because the chat otherwise looks like it just ended quietly.</li>
+        </ul>
+        <div class="api"><b>final update</b> { type: "canceled" } · edit stays accepted</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ===================== Contract ===================== -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <h2>What the backend supports</h2>
+    <table class="map">
+      <tr><th>Running step (working text)</th><th>Stop?</th><th>Transcript after</th><th>Sheet after</th><th>Input box</th></tr>
+      <tr><td>Main query: “Working...”, “Creating proposed change...”, “Creating new sheet to model scenario...”</td><td class="yes">Yes</td><td>Rewound to before submit</td><td>Unchanged</td><td>Message restored</td></tr>
+      <tr><td>Clarification reply: “Working...”</td><td class="yes">Yes</td><td>Rewound; question still open</td><td>Unchanged</td><td>Reply restored</td></tr>
+      <tr><td>Scenario comparison: “Creating comparison between new scenario against baseline...”</td><td class="yes">Yes</td><td>Model reply + “Scenario created. Comparison canceled.”</td><td>Scenario sheet kept, no comparison cells</td><td>Empty</td></tr>
+      <tr><td>After Accept: “Analyzing accepted changes...”</td><td class="yes">Yes</td><td>“Accepted changes.” kept; no analysis</td><td>Accepted edits + restore point kept</td><td>Empty</td></tr>
+      <tr><td>Building the Diff sheet, writing scenario cells, applying Accept, Reject, Restore</td><td class="no">No</td><td colspan="3">Excel work isn’t abortable. A Stop pressed here has no effect and the action finishes normally (state 3).</td></tr>
+    </table>
+
+    <div class="card">
+      <b style="font-size:14px">Left out on purpose, because the backend can’t do it</b>
+      <ul>
+        <li><b>Keep the partial answer.</b> Main and clarification cancels remove streamed text; the spec says the final transcript holds no partial output. So no “Stopped — here’s what we had” bubble.</li>
+        <li><b>A “canceled” bubble in the chat</b> for main or clarification requests. The backend leaves no transcript item, so the notice is a frontend-only line above the box.</li>
+        <li><b>Stop for Reject or Restore.</b> They make no model call, so the button stays as a disabled Send.</li>
+        <li><b>Undo a Stop</b> or resume a canceled stream. Resending the restored text is the only path.</li>
+        <li><b>Cancel progress.</b> Nothing reports when the abort has landed beyond the final update, hence the plain “Stopping…” label.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <b style="font-size:14px">Wiring notes for the frontend</b>
+      <ul>
+        <li>The snapshot doesn’t say whether a model request (vs. Excel work) is in flight, so show Stop for the whole time <code>actionRunning</code> is true on a submit or accept, and rely on state 3 for the gaps.</li>
+        <li>One gap to know about: <code>InferenceClient</code> creates its <code>AbortController</code> only when the request starts. A Stop pressed during the initial sheet read (before “Working...” appears) aborts nothing, and the request then runs to completion. State 3 covers this visually; a backend fix would be a per-action cancel flag.</li>
+        <li><code>startAction</code> now throws if an action is already running, so the Stop button must never submit the form.</li>
+        <li>For Accept, the Stop button has to be visible while the action runs. If the review footer is still showing then, put Stop there instead of Accept / Reject; otherwise the composer’s Stop is the one place to cancel.</li>
+      </ul>
+<pre class="code">// chat-input.ts (sketch)
+stopButton.onclick = () =&gt; {
+  this.updateUIState({ type: "stopping" });        // "Stopping…", disabled
+  app.backend.chatSession.cancelMessage();
+};
+
+for await (const update of app.backend.chatSession.submitMessage(message)) {
+  app.contentState.chatSnapshot.set(update.snapshot);
+  if (update.type === "canceled") {
+    if (update.inputToRestore !== undefined) this.restoreInput(update.inputToRestore);
+    this.showNotice(update.inputToRestore !== undefined
+      ? "Stopped. Your message is back in the box." : "Stopped.");
+  }
+}</pre>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const msgs = document.getElementById("demo-msgs");
+  const input = document.getElementById("demo-input");
+  const btn = document.getElementById("demo-btn");
+  const notice = document.getElementById("demo-notice");
+  const model = document.getElementById("demo-model");
+  const reply = "July adds three hires in H9, which raises payroll by $42k while revenue only grows $18k. That pushes EBITDA from $131k in June to $107k in July. It recovers in August as the new hires start billing.";
+  let timer = null, baseCount = 0, running = false, stopping = false;
+
+  function setIdle() {
+    running = false; stopping = false;
+    btn.className = "btn btn-send"; btn.innerHTML = "Send"; btn.disabled = false;
+    input.disabled = false; model.classList.remove("disabled");
+  }
+  function setRunning() {
+    running = true;
+    btn.className = "btn btn-stop"; btn.innerHTML = '<span class="sq"></span>Stop';
+    input.disabled = true; model.classList.add("disabled");
+  }
+  function el(html) { const d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; }
+  function esc(s) { return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+
+  function send() {
+    const text = input.value.trim();
+    if (!text) return;
+    notice.hidden = true;
+    baseCount = msgs.children.length;
+    msgs.appendChild(el('<div class="msg human"><div class="t">' + esc(text) + '</div></div>'));
+    const working = el('<div class="working"><span class="dot"></span>Working...</div>');
+    msgs.appendChild(working);
+    input.value = ""; input.dataset.sent = text;
+    setRunning();
+    let i = 0, bubble = null;
+    timer = setTimeout(function tick() {
+      if (!bubble) { bubble = el('<div class="msg system"><div class="t caret"></div></div>'); msgs.insertBefore(bubble, working); }
+      i = Math.min(reply.length, i + 3);
+      bubble.firstElementChild.textContent = reply.slice(0, i);
+      msgs.scrollTop = msgs.scrollHeight;
+      if (i < reply.length) { timer = setTimeout(tick, 45); }
+      else { bubble.firstElementChild.classList.remove("caret"); working.remove(); setIdle(); }
+    }, 700);
+  }
+  function stop() {
+    if (stopping) return;
+    stopping = true;
+    btn.className = "btn btn-stop pending"; btn.innerHTML = '<span class="sq"></span>Stopping…'; btn.disabled = true;
+    setTimeout(function () {
+      clearTimeout(timer);
+      while (msgs.children.length > baseCount) msgs.lastElementChild.remove();
+      setIdle();
+      input.value = input.dataset.sent || "";
+      notice.hidden = false;
+      input.focus();
+    }, 250);
+  }
+  btn.addEventListener("click", function () { running ? stop() : send(); });
+  input.addEventListener("input", function () { notice.hidden = true; });
+  input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!running) send(); } });
+})();
+</script>
+</body>
+</html>

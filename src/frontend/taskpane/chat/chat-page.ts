@@ -21,15 +21,24 @@ export class ChatPage implements Component<ChatPageEvent> {
     const panel = mount.querySelector<HTMLElement>("#chat-window")!;
     const composer = panel.querySelector<HTMLElement>(".chat-input-mount")!;
     const footer = panel.querySelector<HTMLElement>(".chat-review-footer")!;
-    new ChatInput(composer, panel);
+    const chatInput = new ChatInput(composer, panel);
 
     panel.querySelector<HTMLButtonElement>("#chat-clear")!.onclick = () => {
       app.backend.chatSession.resetChat();
       app.contentState.chatSnapshot.set(app.backend.chatSession.getSessionSnapshot());
     };
     panel.querySelector<HTMLButtonElement>("#chat-accept")!.onclick = async () => {
-      for await (const snapshot of app.backend.chatSession.acceptPendingDiff()) {
-        app.contentState.chatSnapshot.set(snapshot);
+      const updates = app.backend.chatSession.acceptPendingDiff();
+      chatInput.updateUIState({ type: "accept_started" });
+      try {
+        for await (const update of updates) {
+          app.contentState.chatSnapshot.set(update.snapshot);
+          if (update.type === "canceled") {
+            chatInput.updateUIState({ type: "accept_canceled" });
+          }
+        }
+      } finally {
+        chatInput.updateUIState({ type: "action_finished" });
       }
     };
     panel.querySelector<HTMLButtonElement>("#chat-reject")!.onclick = async () => {

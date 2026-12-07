@@ -491,10 +491,37 @@
   opacity: 1;
 }
 
-.btn-send {
+.btn-send, .btn-stop {
   flex: 0 0 auto;
   margin-left: auto;
   padding: 6px 14px;
+}
+
+.btn-stop {
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+
+.btn-stop:disabled {
+  background: var(--surface);
+  color: var(--ink-tertiary);
+}
+
+.chat-stop-icon {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#chat-stop-notice {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+#chat-stop-notice:empty {
+  position: absolute;
 }
 
 .visually-hidden {
