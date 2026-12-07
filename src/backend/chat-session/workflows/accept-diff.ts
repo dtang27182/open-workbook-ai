@@ -1,8 +1,10 @@
 /* global console */
 
 import type { PendingEdit, ChatSessionState } from "../chat-session-state";
+import type { ChatWorkflowUpdate } from "../chat-session";
 import type { SheetSnapshot } from "../excel-manager";
 import type { RestorePoint } from "../restore-manager";
+import { InferenceRequestCanceledError } from "../llm/inference-client";
 import {
   appendMessage,
   appendWorkingTranscriptItem,
@@ -13,7 +15,9 @@ import {
 import { appendAssistantLlmMessage, appendUserDecisionLlmMessage } from "../transcript-helpers";
 import { runSubmitMessageWorkflow } from "./submit-message";
 
-export async function* runAcceptDiffWorkflow(state: ChatSessionState): AsyncGenerator<void> {
+export async function* runAcceptDiffWorkflow(
+  state: ChatSessionState
+): AsyncGenerator<ChatWorkflowUpdate> {
   const pendingEdit = state.chatState.pendingEdit!;
   const shouldAnalyzeUpdate = state.chatState.workflowState === "pending_edit";
   const userRequest = getWorkflowHumanMessage(state.chatState.transcript, pendingEdit.workflowId);
@@ -51,7 +55,7 @@ async function performActions(state: ChatSessionState, pendingEdit: PendingEdit)
 async function* finalize(
   state: ChatSessionState,
   pendingEdit: PendingEdit
-): AsyncGenerator<void, RestorePoint> {
+): AsyncGenerator<ChatWorkflowUpdate, RestorePoint> {
   const shouldContinueOriginalQuery = state.chatState.workflowState === "pending_edit_preprocessed";
   const restorePoint = state.restoreManager.promotePotentialRestorePoint(
     pendingEdit.workflowId,
@@ -95,7 +99,7 @@ async function* appendUpdateAnalysis(
   workflowId: number,
   originalSheet: SheetSnapshot,
   updatedSheetName: string
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   appendWorkingTranscriptItem(
     state.chatState.transcript,
     "Analyzing accepted changes...",
@@ -114,9 +118,14 @@ async function* appendUpdateAnalysis(
     removeWorkingTranscriptItem(state.chatState.transcript, workflowId);
     appendMessage(state.chatState.transcript, "system", analysis, workflowId);
     appendAssistantLlmMessage(state.chatState, analysis, workflowId);
-  } catch (err) {
-    console.debug("OpenRouter update analysis request failed.", err);
+    yield;
+  } catch (error) {
     removeWorkingTranscriptItem(state.chatState.transcript, workflowId);
+    if (error instanceof InferenceRequestCanceledError) {
+      yield { type: "canceled" };
+    } else {
+      console.debug("OpenRouter update analysis request failed.", error);
+      yield;
+    }
   }
-  yield;
 }

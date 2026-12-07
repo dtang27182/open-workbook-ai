@@ -1011,6 +1011,170 @@ test("ChatSession Continues Clarifications And Creates Scenarios", async (contex
   assert.equal(scenario.formulas[3][0], "Comparison");
 });
 
+test("Canceling Streamed Replies Restores The Prior Conversation And Input", async (context) => {
+  const workbook = createWorkbook();
+  const session = new ChatSession(new ProviderManager(), workbook.excelApi);
+  session.signIn("openrouter", "unit-test-key");
+  context.after(() => session.signOut());
+  const delta = (text: string) => ({ type: "response.output_text.delta", delta: text });
+  const toolCall = {
+    type: "function_call",
+    id: "question",
+    call_id: "question-call",
+    name: "ask_clarifying_question",
+    arguments: JSON.stringify({ question: "Which units?" }),
+  };
+  const streamedResponse = (...events: object[]) =>
+    new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
+  let signal: AbortSignal | undefined;
+  const fetch = context.mock.method(globalThis, "fetch", async (_input, init) => {
+    assert.ok(init?.signal);
+    signal = init.signal;
+    const request = JSON.parse(init.body);
+    if (!request.stream) {
+      return createOpenRouterResponse(createOutputTextResponse("The edit was applied."), false);
+    }
+    if (request.input.at(-1).content?.includes("Ask a question")) {
+      return streamedResponse({ type: "response.completed", response: { output: [toolCall] } });
+    }
+    if (request.input.at(-1).output === "All units") {
+      assert.deepEqual(
+        request.input.filter((entry) => entry.type === "function_call_output"),
+        [{ type: "function_call_output", call_id: toolCall.call_id, output: "All units" }]
+      );
+      return createOpenRouterResponse(createSpreadsheetEditResponse(), true);
+    }
+    return streamedResponse(
+      delta('{"shouldEditSheet":true,"createNewSheet":false,"editExplanation":"Partial'),
+      delta(' output"}'),
+      { type: "response.completed" }
+    );
+  });
+
+  async function cancelOnPartialReply(message: string) {
+    const before = session.getSessionSnapshot();
+    let sawPartial = false;
+    let sawCancellation = false;
+    for await (const update of session.submitMessage(message)) {
+      assert.equal(sawCancellation, false);
+      if (update.type === "canceled") {
+        sawCancellation = true;
+        assert.equal(update.inputToRestore, message);
+        assert.deepEqual(update.snapshot, before);
+      } else if (
+        update.snapshot.transcript.some(
+          (entry) => entry.kind === "message" && entry.text === "Partial"
+        )
+      ) {
+        sawPartial = true;
+        assert.equal(session.cancelMessage(), undefined);
+        session.cancelMessage();
+        assert.equal(signal?.aborted, true);
+      }
+      assert.ok(
+        !update.transcript.some(
+          (entry) => entry.kind === "message" && entry.text === "Partial output"
+        )
+      );
+    }
+    assert.ok(sawPartial && sawCancellation);
+  }
+
+  session.cancelMessage();
+  await cancelOnPartialReply("Explain the units.\nKeep it brief.");
+  await collectSessionUpdates(session.submitMessage("Ask a question"));
+  assert.equal(session.getSessionSnapshot().workflowState, "awaiting_clarification");
+  await cancelOnPartialReply("Just the first row");
+  await collectSessionUpdates(session.submitMessage("All units"));
+  await collectSessionUpdates(session.acceptPendingDiff());
+  assert.equal(session.getSessionSnapshot().restorePoints.length, 1);
+  assert.equal(fetch.mock.callCount(), 5);
+});
+
+test("Canceling Follow-Up Analysis Preserves Completed Worksheet Changes", async (context) => {
+  for (const scenario of [true, false]) {
+    await context.test(
+      scenario ? "Scenario comparison" : "Post-Accept impact analysis",
+      async (testContext) => {
+        const workbook = createWorkbook();
+        const session = new ChatSession(new ProviderManager(), workbook.excelApi);
+        session.signIn("openrouter", "unit-test-key");
+        testContext.after(() => session.signOut());
+        const initialResponse = scenario
+          ? createOutputTextResponse({
+              shouldEditSheet: true,
+              createNewSheet: true,
+              editExplanation: "Double the units.",
+              cellEdits: [{ address: "B2", newFormula: 2400 }],
+              comparisonRanges: [{ address: "A1:B2", purpose: "Compare units" }],
+            })
+          : createSpreadsheetEditResponse();
+        let analysisAborted = false;
+        testContext.mock.method(globalThis, "fetch", async (_input, init) => {
+          if (JSON.parse(init.body).stream) {
+            return createOpenRouterResponse(initialResponse, true);
+          }
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                init.signal.addEventListener(
+                  "abort",
+                  () => {
+                    analysisAborted = true;
+                    controller.error(new DOMException("Response body aborted.", "AbortError"));
+                  },
+                  { once: true }
+                );
+                setImmediate(() => session.cancelMessage());
+              },
+            })
+          );
+        });
+
+        const submission = session.submitMessage("Update the worksheet.");
+        if (!scenario) {
+          await collectSessionUpdates(submission);
+        }
+        const action = scenario ? submission : session.acceptPendingDiff();
+        let sawCancellation = false;
+        for await (const update of action) {
+          assert.equal(sawCancellation, false);
+          if (update.type === "canceled") {
+            sawCancellation = true;
+            assert.equal(update.inputToRestore, undefined);
+            assert.equal(update.snapshot.actionRunning, false);
+            assert.equal(update.snapshot.workflowState, "answered");
+            assert.equal(update.snapshot.pendingEdit, undefined);
+            assert.ok(update.snapshot.transcript.every((entry) => entry.kind !== "working"));
+          }
+        }
+        assert.ok(analysisAborted && sawCancellation);
+        const final = session.getSessionSnapshot();
+        if (scenario) {
+          const sheet = workbook.getSheet(workbook.getActiveSheetName());
+          assert.deepEqual(sheet.formulas, [sheetFormulas[0], ["Aldoxin", 2400]]);
+          assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
+          assert.equal(final.restorePoints.length, 0);
+          assert.ok(
+            final.transcript.some(
+              (entry) =>
+                entry.kind === "message" && entry.text === "Scenario created. Comparison canceled."
+            )
+          );
+        } else {
+          assert.deepEqual(workbook.getSheet("Sheet1").formulas[0], ["product", "units"]);
+          assert.equal(final.restorePoints.length, 1);
+          assert.ok(
+            final.transcript.some(
+              (entry) => entry.kind === "message" && entry.presentation?.decision === "accepted"
+            )
+          );
+        }
+      }
+    );
+  }
+});
+
 test("ProviderManager Owns Sign-In, Model Selection, And Provider Request Settings", (context) => {
   const routerStore = new OpenrouterKeyStore();
   const openAiStore = new OpenAIKeyStore();

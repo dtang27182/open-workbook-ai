@@ -1,4 +1,5 @@
-import type { ChatMessageTranscriptItem } from "../chat-session";
+import type { ChatMessageTranscriptItem, ChatWorkflowUpdate } from "../chat-session";
+import { InferenceRequestCanceledError } from "../llm/inference-client";
 import {
   appendMessage,
   appendWorkingTranscriptItem,
@@ -14,29 +15,40 @@ import { ChatSessionState } from "../chat-session-state";
 export async function* runClarificationWorkflow(
   state: ChatSessionState,
   answer: string
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   const pendingToolCall = state.llmManager.getPendingClarificationToolCall(
     state.chatState.llmConversationMessages
   );
   const workflowId = pendingToolCall.workflowId;
   const originalSheet = await state.excelManager.readActiveSheet();
+  const transcript = state.chatState.transcript;
+  const transcriptLength = transcript.length;
   const responseEntry = setupTransition(state, answer, workflowId);
   yield;
-  const result = yield* performActions(
-    state,
-    answer,
-    workflowId,
-    state.chatState.llmConversationMessages,
-    responseEntry
-  );
-  yield* processModelResponse(
-    state,
-    getWorkflowHumanMessage(state.chatState.transcript, workflowId),
-    workflowId,
-    originalSheet,
-    responseEntry,
-    result
-  );
+  try {
+    const result = yield* performActions(
+      state,
+      answer,
+      workflowId,
+      state.chatState.llmConversationMessages,
+      responseEntry
+    );
+    yield* processModelResponse(
+      state,
+      getWorkflowHumanMessage(state.chatState.transcript, workflowId),
+      workflowId,
+      originalSheet,
+      responseEntry,
+      result
+    );
+  } catch (error) {
+    if (error instanceof InferenceRequestCanceledError) {
+      transcript.splice(transcriptLength);
+      yield { type: "canceled", inputToRestore: answer };
+    } else {
+      throw error;
+    }
+  }
 }
 
 function setupTransition(

@@ -1,4 +1,5 @@
-import type { ChatMessageTranscriptItem } from "../chat-session";
+import type { ChatMessageTranscriptItem, ChatWorkflowUpdate } from "../chat-session";
+import { InferenceRequestCanceledError } from "../llm/inference-client";
 import {
   appendMessage,
   appendWorkingTranscriptItem,
@@ -16,8 +17,10 @@ export async function* runSubmitMessageWorkflow(
   message: string,
   workflowId: number,
   showHumanMessage = true
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   const { originalSheet, llmConversationMessages } = await gatherInputs(state);
+  const transcript = state.chatState.transcript;
+  const transcriptLength = transcript.length;
   const responseEntry = setupTransition(
     state,
     message,
@@ -26,15 +29,25 @@ export async function* runSubmitMessageWorkflow(
     originalSheet
   );
   yield;
-  const result = yield* performActions(
-    state,
-    message,
-    workflowId,
-    originalSheet,
-    llmConversationMessages,
-    responseEntry
-  );
-  yield* processModelResponse(state, message, workflowId, originalSheet, responseEntry, result);
+  try {
+    const result = yield* performActions(
+      state,
+      message,
+      workflowId,
+      originalSheet,
+      llmConversationMessages,
+      responseEntry
+    );
+    yield* processModelResponse(state, message, workflowId, originalSheet, responseEntry, result);
+  } catch (error) {
+    if (error instanceof InferenceRequestCanceledError) {
+      transcript.splice(transcriptLength);
+      state.restoreManager.discardPotentialRestorePoint(workflowId);
+      yield { type: "canceled", inputToRestore: message };
+    } else {
+      throw error;
+    }
+  }
 }
 
 async function gatherInputs(state: ChatSessionState): Promise<{

@@ -1,6 +1,7 @@
-import type { ChatMessageTranscriptItem } from "../chat-session";
+import type { ChatMessageTranscriptItem, ChatWorkflowUpdate } from "../chat-session";
 import type { CellEdit, SheetSnapshot } from "../excel-manager";
 import type { ChatSessionState } from "../chat-session-state";
+import { InferenceRequestCanceledError } from "../llm/inference-client";
 import type {
   ComparisonRange,
   LlmConversationHistory,
@@ -21,7 +22,7 @@ export async function* processModelResponse(
   originalSheet: SheetSnapshot,
   responseEntry: ChatMessageTranscriptItem,
   response: SpreadsheetPromptCompletionEvent
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   state.chatState.llmConversationMessages = response.updatedLlmConversationMessages;
 
   if (response.type === "clarification_requested") {
@@ -77,7 +78,7 @@ async function* createScenarioWithComparison(
   scenarioModelEdits: CellEdit[],
   comparisonRanges: ComparisonRange[],
   llmConversationMessages: LlmConversationHistory
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   const scenarioSheetName = await state.excelManager.createNextScenarioSheet(
     originalSheet,
     scenarioModelEdits
@@ -93,16 +94,31 @@ async function* createScenarioWithComparison(
   );
 
   yield;
-  const comparison = await state.llmManager.runScenarioComparisonPrompt(
-    userRequest,
-    originalSheet,
-    scenarioSheet,
-    comparisonRanges,
-    llmConversationMessages
-  );
-  await state.excelManager.applyCellEditsToSheet(scenarioSheet, comparison.cellEdits);
-  removeWorkingTranscriptItem(state.chatState.transcript, workflowId);
-  appendMessage(state.chatState.transcript, "system", comparison.analysis, workflowId);
-  appendAssistantLlmMessage(state.chatState, comparison.analysis, workflowId);
-  yield;
+  try {
+    const comparison = await state.llmManager.runScenarioComparisonPrompt(
+      userRequest,
+      originalSheet,
+      scenarioSheet,
+      comparisonRanges,
+      llmConversationMessages
+    );
+    await state.excelManager.applyCellEditsToSheet(scenarioSheet, comparison.cellEdits);
+    removeWorkingTranscriptItem(state.chatState.transcript, workflowId);
+    appendMessage(state.chatState.transcript, "system", comparison.analysis, workflowId);
+    appendAssistantLlmMessage(state.chatState, comparison.analysis, workflowId);
+    yield;
+  } catch (error) {
+    if (error instanceof InferenceRequestCanceledError) {
+      removeWorkingTranscriptItem(state.chatState.transcript, workflowId);
+      appendMessage(
+        state.chatState.transcript,
+        "system",
+        "Scenario created. Comparison canceled.",
+        workflowId
+      );
+      yield { type: "canceled" };
+    } else {
+      throw error;
+    }
+  }
 }

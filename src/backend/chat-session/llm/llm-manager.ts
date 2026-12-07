@@ -303,6 +303,10 @@ export class LLMManager {
     this.inferenceClient = new InferenceClient(providerManager);
   }
 
+  cancelActiveRequest(): void {
+    this.inferenceClient.cancelActiveRequest();
+  }
+
   async *runPreprocessPrompt(sheet: SheetSnapshot): AsyncGenerator<PreprocessPromptEvent> {
     const preprocessStartTime = Date.now();
     console.dir("Initiating sheet preprocessing");

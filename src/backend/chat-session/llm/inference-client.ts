@@ -1,4 +1,4 @@
-/* global console, fetch, ReadableStream, Response, TextDecoder */
+/* global AbortController, AbortSignal, console, fetch, ReadableStream, Response, TextDecoder */
 
 import { createParser } from "eventsource-parser";
 
@@ -76,45 +76,78 @@ export type OpenRouterStreamResultEvent =
   | { type: "output_text"; outputText: string }
   | { type: "complete"; response: OpenRouterResponseBody };
 
+export class InferenceRequestCanceledError extends Error {
+  constructor() {
+    super("Inference request canceled.");
+  }
+}
+
 export class InferenceClient {
   private readonly providerManager: ProviderManager;
+  private activeController?: AbortController;
 
   constructor(providerManager: ProviderManager) {
     this.providerManager = providerManager;
   }
 
-  async request(requestBody: OpenRouterRequestBody): Promise<OpenRouterResponseBody> {
-    const requestStartTime = Date.now();
-    const response = await this.sendRequestToProvider(requestBody);
-    const result = await response.json();
-    logInferenceResponse(result);
-    console.log("Inference request duration (s):", (Date.now() - requestStartTime) / 1000);
-    if (result.status === "failed") {
-      throw new Error(result.error?.message || "Inference request failed.");
-    } else if (result.status === "incomplete") {
-      throw new Error(result.incomplete_details?.reason || "Inference response was incomplete.");
-    }
+  cancelActiveRequest(): void {
+    this.activeController?.abort(new InferenceRequestCanceledError());
+  }
 
-    return result;
+  async request(requestBody: OpenRouterRequestBody): Promise<OpenRouterResponseBody> {
+    const signal = this.startCancellableRequest();
+    const requestStartTime = Date.now();
+    try {
+      const response = await this.sendRequestToProvider(requestBody, signal);
+      const result = await response.json();
+      signal.throwIfAborted();
+      logInferenceResponse(result);
+      console.log("Inference request duration (s):", (Date.now() - requestStartTime) / 1000);
+      if (result.status === "failed") {
+        throw new Error(result.error?.message || "Inference request failed.");
+      } else if (result.status === "incomplete") {
+        throw new Error(result.incomplete_details?.reason || "Inference response was incomplete.");
+      }
+
+      return result;
+    } catch (error) {
+      signal.throwIfAborted();
+      throw error;
+    }
   }
 
   async *requestStreamEvents(
     requestBody: OpenRouterRequestBody
   ): AsyncGenerator<OpenRouterStreamResultEvent> {
+    const signal = this.startCancellableRequest();
     const streamingRequestBody = { ...requestBody, stream: true };
     const requestStartTime = Date.now();
-    const response = await this.sendRequestToProvider(streamingRequestBody);
+    try {
+      const response = await this.sendRequestToProvider(streamingRequestBody, signal);
 
-    for await (const event of readOpenRouterStream(response.body!)) {
-      if (event.type === "complete") {
-        logInferenceResponse(event.response);
-        console.log("Inference request duration (s):", (Date.now() - requestStartTime) / 1000);
+      for await (const event of readOpenRouterStream(response.body!)) {
+        signal.throwIfAborted();
+        if (event.type === "complete") {
+          logInferenceResponse(event.response);
+          console.log("Inference request duration (s):", (Date.now() - requestStartTime) / 1000);
+        }
+        yield event;
       }
-      yield event;
+    } catch (error) {
+      signal.throwIfAborted();
+      throw error;
     }
   }
 
-  private async sendRequestToProvider(requestBody: OpenRouterRequestBody): Promise<Response> {
+  private startCancellableRequest(): AbortSignal {
+    this.activeController = new AbortController();
+    return this.activeController.signal;
+  }
+
+  private async sendRequestToProvider(
+    requestBody: OpenRouterRequestBody,
+    signal: AbortSignal
+  ): Promise<Response> {
     const active = this.providerManager.getProvider();
     if (active === undefined) {
       throw new Error("Sign in before sending a request.");
@@ -127,7 +160,9 @@ export class InferenceClient {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(requestBody),
+      signal,
     });
+    signal.throwIfAborted();
 
     if (response.status === 401) {
       this.providerManager.signOut();
@@ -191,16 +226,21 @@ async function* readOpenRouterStream(
     },
   });
 
-  while (true) {
-    const readResult = await reader.read();
-    parser.feed(decoder.decode(readResult.value, { stream: !readResult.done }));
-    while (outputTextEvents.length > 0) {
-      yield { type: "output_text", outputText: outputTextEvents.shift()! };
+  let streamEnded = false;
+  try {
+    while (!streamEnded) {
+      const readResult = await reader.read();
+      streamEnded = readResult.done;
+      parser.feed(decoder.decode(readResult.value, { stream: !streamEnded }));
+      while (outputTextEvents.length > 0) {
+        yield { type: "output_text", outputText: outputTextEvents.shift()! };
+      }
     }
-
-    if (readResult.done) {
-      break;
+  } finally {
+    if (!streamEnded) {
+      void reader.cancel().catch(() => {});
     }
+    reader.releaseLock();
   }
 
   if (!completed) {

@@ -86,6 +86,16 @@ export type ChatSessionSnapshot = ReadonlySnapshot<{
   selectedModelId: MainModelId | undefined;
 }>;
 
+type WorkflowCancellation = { type: "canceled"; inputToRestore?: string };
+export type ChatWorkflowUpdate = void | WorkflowCancellation;
+
+// Keep snapshot fields available directly for existing consumers.
+export type ChatSessionUpdate = ChatSessionSnapshot &
+  (
+    | { readonly type: "snapshot"; readonly snapshot: ChatSessionSnapshot }
+    | (Readonly<WorkflowCancellation> & { readonly snapshot: ChatSessionSnapshot })
+  );
+
 const preprocessingEnabled = false;
 
 type ChatAction =
@@ -169,49 +179,48 @@ export class ChatSession {
     this.providerManager.setModel(model);
   }
 
-  submitMessage(message: string): AsyncIterable<ChatSessionSnapshot> {
+  submitMessage(message: string): AsyncIterable<ChatSessionUpdate> {
     return this.startAction({ type: "submit_message", message });
   }
 
-  acceptPendingDiff(): AsyncIterable<ChatSessionSnapshot> {
+  cancelMessage(): void {
+    this.state.llmManager.cancelActiveRequest();
+  }
+
+  acceptPendingDiff(): AsyncIterable<ChatSessionUpdate> {
     return this.startAction({ type: "accept_pending_diff" });
   }
 
-  rejectPendingDiff(): AsyncIterable<ChatSessionSnapshot> {
+  rejectPendingDiff(): AsyncIterable<ChatSessionUpdate> {
     return this.startAction({ type: "reject_pending_diff" });
   }
 
-  restoreToPoint(restorePointId: number): AsyncIterable<ChatSessionSnapshot> {
+  restoreToPoint(restorePointId: number): AsyncIterable<ChatSessionUpdate> {
     return this.startAction({ type: "restore_to_point", restorePointId });
   }
 
-  private startAction(action: ChatAction): AsyncIterable<ChatSessionSnapshot> {
+  private startAction(action: ChatAction): AsyncIterable<ChatSessionUpdate> {
+    if (this.actionRunning) {
+      throw new Error("A chat action is already running.");
+    }
     // The first yielded snapshot exposes the busy state before the workflow runs.
     this.actionRunning = true;
     return this.runAction(action);
   }
 
-  private async *runAction(action: ChatAction): AsyncIterable<ChatSessionSnapshot> {
+  private async *runAction(action: ChatAction): AsyncIterable<ChatSessionUpdate> {
+    let cancellation: WorkflowCancellation | undefined;
     try {
-      yield this.getSessionSnapshot();
+      const snapshot = this.getSessionSnapshot();
+      yield { ...snapshot, type: "snapshot", snapshot };
       this.validateAction(action);
-      if (action.type === "submit_message") {
-        for await (const update of this.runSubmitMessage(action.message)) {
-          void update;
-          yield this.getSessionSnapshot();
+      for await (const update of this.runWorkflow(action)) {
+        if (update && update.type === "canceled") {
+          cancellation = update;
+        } else if (!cancellation) {
+          const snapshot = this.getSessionSnapshot();
+          yield { ...snapshot, type: "snapshot", snapshot };
         }
-      } else if (action.type === "accept_pending_diff") {
-        for await (const update of runAcceptDiffWorkflow(this.state)) {
-          void update;
-          yield this.getSessionSnapshot();
-        }
-      } else if (action.type === "reject_pending_diff") {
-        for await (const update of runRejectDiffWorkflow(this.state)) {
-          void update;
-          yield this.getSessionSnapshot();
-        }
-      } else if (action.type === "restore_to_point") {
-        await runRestoreWorkflow(this.state, action.restorePointId);
       }
     } catch (error) {
       console.debug(error);
@@ -226,10 +235,27 @@ export class ChatSession {
     } finally {
       this.actionRunning = false;
     }
-    yield this.getSessionSnapshot();
+    const snapshot = this.getSessionSnapshot();
+    if (cancellation) {
+      yield { ...snapshot, ...cancellation, snapshot };
+    } else {
+      yield { ...snapshot, type: "snapshot", snapshot };
+    }
   }
 
-  private async *runSubmitMessage(message: string): AsyncGenerator<void> {
+  private async *runWorkflow(action: ChatAction): AsyncGenerator<ChatWorkflowUpdate> {
+    if (action.type === "submit_message") {
+      yield* this.runSubmitMessage(action.message);
+    } else if (action.type === "accept_pending_diff") {
+      yield* runAcceptDiffWorkflow(this.state);
+    } else if (action.type === "reject_pending_diff") {
+      yield* runRejectDiffWorkflow(this.state);
+    } else if (action.type === "restore_to_point") {
+      await runRestoreWorkflow(this.state, action.restorePointId);
+    }
+  }
+
+  private async *runSubmitMessage(message: string): AsyncGenerator<ChatWorkflowUpdate> {
     if (this.state.chatState.workflowState === "awaiting_clarification") {
       yield* runClarificationWorkflow(this.state, message);
     } else if (

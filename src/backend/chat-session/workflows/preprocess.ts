@@ -1,4 +1,5 @@
 import type { CellEdit, SheetSnapshot } from "../excel-manager";
+import type { ChatWorkflowUpdate } from "../chat-session";
 import { formatFormulaInferenceRegionResult } from "../llm/preprocess-formula-inference";
 import {
   appendFormulaInferencePlan,
@@ -14,7 +15,7 @@ export async function* runPreprocessWorkflow(
   state: ChatSessionState,
   message: string,
   workflowId: number
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   const originalSheet = await state.excelManager.readActiveSheet();
   setupTransition(state, message, workflowId, originalSheet);
   yield;
@@ -55,7 +56,7 @@ async function* finalizeTransition(
   workflowId: number,
   originalSheet: SheetSnapshot,
   cellEdits: CellEdit[]
-): AsyncGenerator<void> {
+): AsyncGenerator<ChatWorkflowUpdate> {
   if (cellEdits.length > 0) {
     appendMessage(
       state.chatState.transcript,

@@ -1,4 +1,5 @@
 import type { PendingEdit, ChatSessionState } from "../chat-session-state";
+import type { ChatWorkflowUpdate } from "../chat-session";
 import {
   appendMessage,
   appendWorkingTranscriptItem,
@@ -8,7 +9,9 @@ import {
 import { appendUserDecisionLlmMessage } from "../transcript-helpers";
 import { runSubmitMessageWorkflow } from "./submit-message";
 
-export async function* runRejectDiffWorkflow(state: ChatSessionState): AsyncGenerator<void> {
+export async function* runRejectDiffWorkflow(
+  state: ChatSessionState
+): AsyncGenerator<ChatWorkflowUpdate> {
   const pendingEdit = state.chatState.pendingEdit!;
   setup(state, pendingEdit);
   yield;
@@ -28,7 +31,10 @@ async function performActions(state: ChatSessionState, pendingEdit: PendingEdit)
   await state.excelManager.deleteDiffSheet(pendingEdit.sourceSheetName, pendingEdit.diffSheetName);
 }
 
-async function* finalize(state: ChatSessionState, pendingEdit: PendingEdit): AsyncGenerator<void> {
+async function* finalize(
+  state: ChatSessionState,
+  pendingEdit: PendingEdit
+): AsyncGenerator<ChatWorkflowUpdate> {
   const shouldContinueOriginalQuery = state.chatState.workflowState === "pending_edit_preprocessed";
   state.restoreManager.discardPotentialRestorePoint(pendingEdit.workflowId);
   state.chatState.pendingEdit = undefined;
