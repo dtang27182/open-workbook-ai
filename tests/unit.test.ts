@@ -1380,12 +1380,12 @@ test("Native Model Select Retains Selection Through Review And Clear", async (co
 
   const { chatSnapshot } = chatWindow.app.contentState;
   chatSnapshot.set({ ...chatSnapshot.get(), canSubmit: false, canReview: true });
-  assert.equal(mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, true);
+  assert.equal(mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, true);
   assert.equal(mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden, false);
   assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
   await runChatButtonForTest(chatWindow, "#chat-clear");
   assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
-  assert.equal(mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, false);
+  assert.equal(mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, false);
 
   const newChatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
   assert.equal(
@@ -1568,7 +1568,6 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   context.after(() => mount.remove());
   const form = mount.querySelector("form")!;
   const input = mount.querySelector("textarea")!;
-  const chatInputMount = mount.querySelector<HTMLElement>(".chat-input-mount")!;
   const footer = mount.querySelector<HTMLElement>(".chat-review-footer")!;
   const buttons = Array.from(footer.querySelectorAll<HTMLButtonElement>("button"));
   assert.equal(footer.hidden, true);
@@ -1586,7 +1585,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
     canReview: true,
   });
 
-  assert.equal(chatInputMount.hidden, true);
+  assert.equal(form.hidden, true);
   assert.equal(footer.hidden, false);
   assert.equal(input.disabled, true);
   assert.equal(mount.querySelectorAll(".chat-diff-action").length, 2);
@@ -1613,7 +1612,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
     canRestore: false, canSubmit: false, canReview: false, reviewSheetName: "Diff <2>",
   });
   assert.equal(footer.hidden, true);
-  assert.equal(chatInputMount.hidden, false);
+  assert.equal(form.hidden, false);
   assert.equal(input.disabled, true);
   assert.equal(mount.querySelector<HTMLSelectElement>("#chat-model")!.disabled, false);
   assert.equal(mount.querySelector(".chat-scope .chat-sheet-name")!.textContent, "Diff <2>");
@@ -1636,7 +1635,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
     const pending = state === "pending_edit" || state === "pending_edit_preprocessed";
     chatSnapshot.set({ ...chatSnapshot.get(), transcript: [], canSubmit: !pending, canReview: pending, reviewSheetName: "Diff <3>" });
     assert.equal(footer.hidden, !pending);
-    assert.equal(chatInputMount.hidden, pending);
+    assert.equal(form.hidden, pending);
     assert.equal(input.disabled, pending);
     assert.equal(mount.querySelector<HTMLButtonElement>("#chat-send")!.disabled, pending);
     assert.equal(
@@ -1656,7 +1655,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   }
   assert.equal(footer.hidden, true);
   assert.equal(footer.querySelectorAll("button").length, 2);
-  assert.equal(chatInputMount.hidden, false);
+  assert.equal(form.hidden, false);
   assert.equal(input.disabled, false);
   assert.equal(input.value, "Keep this\nunsent draft");
   assert.equal(mount.querySelector("form"), form);
@@ -1942,7 +1941,7 @@ test(
       assert.equal(mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
       assert.ok(mount.querySelector(".chat-working"));
       assert.equal(footer.hidden, true);
-      assert.equal(mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, false);
+      assert.equal(mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, false);
       const input = mount.querySelector("textarea")!;
       input.value = "Keep this draft";
       assert.equal(input.disabled, true);
@@ -2038,7 +2037,7 @@ test("Failed Review Removes Footer Even When Pending Edit Data Remains", async (
       chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
       true
     );
-    assert.equal(chatWindow.mount.querySelector<HTMLElement>(".chat-input-mount")!.hidden, false);
+    assert.equal(chatWindow.mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, false);
     assert.equal(
       chatWindow.mount.querySelector(".chat-scope")!.textContent,
       "Active worksheet"

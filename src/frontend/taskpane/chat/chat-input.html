@@ -1,0 +1,20 @@
+<form id="chat-form" class="chat-form">
+    <div id="chat-stop-notice" role="status"></div>
+    <label class="visually-hidden" for="chat-input">Ask Open Workbook AI</label>
+    <textarea id="chat-input" rows="1" placeholder="Ask about the active worksheet" autocomplete="off"></textarea>
+    <div class="chat-form-actions">
+        <label class="visually-hidden" for="chat-model">Model</label>
+        <select id="chat-model" class="chat-model-select"></select>
+        <button id="chat-send" class="btn btn-send" type="submit">Send</button>
+        <button id="chat-stop" class="btn btn-secondary btn-stop" type="button" hidden>
+            <span class="chat-stop-icon" aria-hidden="true"></span>
+            <span class="chat-stop-label">Stop</span>
+        </button>
+    </div>
+</form>
+<div class="chat-review-footer" hidden>
+    <div class="chat-diff-actions">
+        <button id="chat-accept" class="btn chat-diff-action" type="button">Accept</button>
+        <button id="chat-reject" class="btn btn-secondary chat-diff-action" type="button">Reject</button>
+    </div>
+</div>

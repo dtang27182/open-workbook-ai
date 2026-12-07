@@ -405,15 +405,10 @@
   background: var(--accent-tint);
 }
 
-.chat-input-mount, .chat-review-footer {
-  flex: 0 0 auto;
-  border-top: 1px solid #E8E8E8;
-}
-
 .chat-input-mount {
+  flex: 0 0 auto;
   min-width: 0;
-  padding: 10px 12px 11px;
-  background: var(--surface-alt);
+  border-top: 1px solid #E8E8E8;
 }
 
 .chat-review-footer {
@@ -435,6 +430,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 10px 12px 11px;
+  background: var(--surface-alt);
 }
 
 .chat-form-actions {

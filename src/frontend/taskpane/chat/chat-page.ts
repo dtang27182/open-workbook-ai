@@ -19,32 +19,11 @@ export class ChatPage implements Component<ChatPageEvent> {
     mount.innerHTML = html;
     new SignedInHeader(mount, "chat_page");
     const panel = mount.querySelector<HTMLElement>("#chat-window")!;
-    const composer = panel.querySelector<HTMLElement>(".chat-input-mount")!;
-    const footer = panel.querySelector<HTMLElement>(".chat-review-footer")!;
-    const chatInput = new ChatInput(composer, panel);
+    new ChatInput(panel.querySelector<HTMLElement>(".chat-input-mount")!, panel);
 
     panel.querySelector<HTMLButtonElement>("#chat-clear")!.onclick = () => {
       app.backend.chatSession.resetChat();
       app.contentState.chatSnapshot.set(app.backend.chatSession.getSessionSnapshot());
-    };
-    panel.querySelector<HTMLButtonElement>("#chat-accept")!.onclick = async () => {
-      const updates = app.backend.chatSession.acceptPendingDiff();
-      chatInput.updateUIState({ type: "accept_started" });
-      try {
-        for await (const update of updates) {
-          app.contentState.chatSnapshot.set(update.snapshot);
-          if (update.type === "canceled") {
-            chatInput.updateUIState({ type: "accept_canceled" });
-          }
-        }
-      } finally {
-        chatInput.updateUIState({ type: "action_finished" });
-      }
-    };
-    panel.querySelector<HTMLButtonElement>("#chat-reject")!.onclick = async () => {
-      for await (const snapshot of app.backend.chatSession.rejectPendingDiff()) {
-        app.contentState.chatSnapshot.set(snapshot);
-      }
     };
     mount.onkeydown = (event) => {
       if (event.key === "Escape" && this.openItem) {
@@ -57,8 +36,6 @@ export class ChatPage implements Component<ChatPageEvent> {
       this.openItem?.updateUIState("close");
       renderChatTranscript(panel, snapshot, this);
       updateReviewWarning(panel, snapshot.reviewSheetName);
-      composer.hidden = snapshot.canReview;
-      footer.hidden = !snapshot.canReview;
     });
   }
 

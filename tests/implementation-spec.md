@@ -16,7 +16,7 @@ The diff sheet should show the updated sheet contents, keep the original sheet u
 
 ## Behavior 2: Multiline Chat Input Preserves Drafts And Submission Semantics
 
-`ChatInput` binds the chat page’s form and supports multiline drafts. Send and plain Enter submit the complete text once, preserving internal newlines. Shift+Enter, modified Enter shortcuts, and Enter during IME composition do not submit. Disabling the component disables both typing and Send while preserving the draft; clearing the draft leaves the same form in place.
+`ChatInput` owns the form and supports multiline drafts. Send and plain Enter submit the complete text once, preserving internal newlines. Shift+Enter, modified Enter shortcuts, and Enter during IME composition do not submit. Disabling the component disables both typing and Send while preserving the draft; clearing the draft leaves the same form in place.
 
 The chat page owns the separate Clear button. It resets the conversation without submitting or deleting an unsent draft, and it retains the input component. Submission captures the message before clearing the draft. Send requires a nonblank draft and an available session. The textarea stays disabled while an action runs or edits await review.
 
