@@ -63,6 +63,7 @@ export async function* processModelResponse(
       sourceSheetName: originalSheet.name,
       diffSheetName: diff.sheetName,
       workflowId,
+      userRequest,
       editExplanation: response.reply.message,
     };
     state.chatState.workflowState = "pending_edit";
@@ -83,9 +84,6 @@ async function* createScenarioWithComparison(
     originalSheet,
     scenarioModelEdits
   );
-  if (state.chatState.preprocessedSheetNames.includes(originalSheet.name)) {
-    state.chatState.preprocessedSheetNames.push(scenarioSheetName);
-  }
   const scenarioSheet = await state.excelManager.readSheet(scenarioSheetName);
   appendWorkingTranscriptItem(
     state.chatState.transcript,

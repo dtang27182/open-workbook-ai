@@ -38,6 +38,7 @@ export function createExcelTestWorkbook(input: ExcelTestWorkbookInput) {
 
 class ExcelTestWorkbook {
   readonly worksheets: ExcelTestWorksheetCollection;
+  selectedAreas = [{ rowIndex: 0, columnIndex: 0, rowCount: 1, columnCount: 1 }];
 
   readonly excelApi: ExcelApi = {
     run: async (callback) =>
@@ -49,6 +50,11 @@ class ExcelTestWorkbook {
 
   constructor(input: ExcelTestWorkbookInput) {
     this.worksheets = new ExcelTestWorksheetCollection(input);
+  }
+
+  getSelectedRanges() {
+    const areas = { items: this.selectedAreas, load: () => areas };
+    return { areas, worksheet: this.worksheets.getActiveWorksheet() };
   }
 
   getActiveSheetName() {

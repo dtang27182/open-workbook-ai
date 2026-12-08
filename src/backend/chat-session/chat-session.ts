@@ -9,11 +9,11 @@ import { ProviderManager } from "./provider-manager";
 import { ExcelManager, type ExcelApi } from "./excel-manager";
 import { LLMManager } from "./llm/llm-manager";
 import type { MainModelOption } from "./llm/main-model-options";
-import type { FormulaInferencePlan } from "./llm/preprocess-formula-inference";
+import type { FormulaInferencePlan } from "./llm/formula-inference";
 import { appendMessage } from "./transcript-helpers";
 import { runAcceptDiffWorkflow } from "./workflows/accept-diff";
 import { runClarificationWorkflow } from "./workflows/clarification";
-import { runPreprocessWorkflow } from "./workflows/preprocess";
+import { runFormulaInferenceWorkflow } from "./workflows/formula-inference";
 import { runRejectDiffWorkflow } from "./workflows/reject-diff";
 import { runRestoreWorkflow } from "./workflows/restore";
 import { runSubmitMessageWorkflow } from "./workflows/submit-message";
@@ -87,19 +87,25 @@ export type ChatSessionSnapshot = ReadonlySnapshot<{
 }>;
 
 type WorkflowCancellation = { type: "canceled"; inputToRestore?: string };
-export type ChatWorkflowUpdate = void | WorkflowCancellation;
+type InferenceSelection = {
+  type: "formula_inference_selection";
+  sheetName: string;
+  selectedRanges: readonly string[];
+};
+export type ChatWorkflowUpdate = void | WorkflowCancellation | InferenceSelection;
 
 // Keep snapshot fields available directly for existing consumers.
 export type ChatSessionUpdate = ChatSessionSnapshot &
   (
     | { readonly type: "snapshot"; readonly snapshot: ChatSessionSnapshot }
-    | (Readonly<WorkflowCancellation> & { readonly snapshot: ChatSessionSnapshot })
+    | (Readonly<WorkflowCancellation | InferenceSelection> & {
+        readonly snapshot: ChatSessionSnapshot;
+      })
   );
-
-const preprocessingEnabled = false;
 
 type ChatAction =
   | { type: "submit_message"; message: string }
+  | { type: "infer_formulas_in_selection" }
   | { type: "accept_pending_diff" }
   | { type: "reject_pending_diff" }
   | { type: "restore_to_point"; restorePointId: number };
@@ -116,9 +122,7 @@ export class ChatSession {
   }
 
   getSessionSnapshot(): ChatSessionSnapshot {
-    const pendingReview =
-      this.state.chatState.workflowState === "pending_edit" ||
-      this.state.chatState.workflowState === "pending_edit_preprocessed";
+    const pendingReview = this.state.chatState.workflowState === "pending_edit";
     return structuredClone({
       transcript: this.state.chatState.transcript,
       workflowState: this.state.chatState.workflowState,
@@ -168,7 +172,6 @@ export class ChatSession {
       ],
       llmConversationMessages: [],
       workflowState: "answered",
-      preprocessedSheetNames: [],
       nextWorkflowId: 1,
     };
     this.state.restoreManager.clearAllRestorePoints();
@@ -181,6 +184,14 @@ export class ChatSession {
 
   submitMessage(message: string): AsyncIterable<ChatSessionUpdate> {
     return this.startAction({ type: "submit_message", message });
+  }
+
+  inferFormulasInSelection(): AsyncIterable<ChatSessionUpdate> {
+    const { workflowState } = this.state.chatState;
+    if (workflowState !== "answered" && workflowState !== "errored") {
+      throw new Error(`Cannot infer formulas while the chat state is ${workflowState}.`);
+    }
+    return this.startAction({ type: "infer_formulas_in_selection" });
   }
 
   cancelMessage(): void {
@@ -203,23 +214,19 @@ export class ChatSession {
     if (this.actionRunning) {
       throw new Error("A chat action is already running.");
     }
-    // The first yielded snapshot exposes the busy state before the workflow runs.
     this.actionRunning = true;
     return this.runAction(action);
   }
 
-  private async *runAction(action: ChatAction): AsyncIterable<ChatSessionUpdate> {
+  private async *runAction(action: ChatAction): AsyncGenerator<ChatSessionUpdate> {
     let cancellation: WorkflowCancellation | undefined;
     try {
-      const snapshot = this.getSessionSnapshot();
-      yield { ...snapshot, type: "snapshot", snapshot };
-      this.validateAction(action);
       for await (const update of this.runWorkflow(action)) {
         if (update && update.type === "canceled") {
           cancellation = update;
         } else if (!cancellation) {
           const snapshot = this.getSessionSnapshot();
-          yield { ...snapshot, type: "snapshot", snapshot };
+          yield { ...snapshot, ...(update || { type: "snapshot" }), snapshot };
         }
       }
     } catch (error) {
@@ -227,6 +234,7 @@ export class ChatSession {
       const messages = {
         submit_message:
           "I could not get an assistant response. Check the active worksheet and OpenRouter configuration, then ask again.",
+        infer_formulas_in_selection: "I could not infer formulas for the selected cells.",
         accept_pending_diff: "I could not accept the changes.",
         reject_pending_diff: "I could not reject the changes.",
         restore_to_point: "I could not restore the sheet.",
@@ -244,8 +252,12 @@ export class ChatSession {
   }
 
   private async *runWorkflow(action: ChatAction): AsyncGenerator<ChatWorkflowUpdate> {
+    yield;
+    this.validateAction(action);
     if (action.type === "submit_message") {
       yield* this.runSubmitMessage(action.message);
+    } else if (action.type === "infer_formulas_in_selection") {
+      yield* runFormulaInferenceWorkflow(this.state, this.state.chatState.nextWorkflowId++);
     } else if (action.type === "accept_pending_diff") {
       yield* runAcceptDiffWorkflow(this.state);
     } else if (action.type === "reject_pending_diff") {
@@ -262,16 +274,7 @@ export class ChatSession {
       this.state.chatState.workflowState === "answered" ||
       this.state.chatState.workflowState === "errored"
     ) {
-      const currentSheet = await this.state.excelManager.readActiveSheet();
-      const workflowId = this.state.chatState.nextWorkflowId++;
-      if (
-        preprocessingEnabled &&
-        !this.state.chatState.preprocessedSheetNames.includes(currentSheet.name)
-      ) {
-        yield* runPreprocessWorkflow(this.state, message, workflowId);
-      } else {
-        yield* runSubmitMessageWorkflow(this.state, message, workflowId, true);
-      }
+      yield* runSubmitMessageWorkflow(this.state, message, this.state.chatState.nextWorkflowId++);
     }
   }
 
@@ -287,10 +290,7 @@ export class ChatSession {
         );
       }
     } else if (action.type === "accept_pending_diff" || action.type === "reject_pending_diff") {
-      if (
-        this.state.chatState.workflowState !== "pending_edit" &&
-        this.state.chatState.workflowState !== "pending_edit_preprocessed"
-      ) {
+      if (this.state.chatState.workflowState !== "pending_edit") {
         throw new Error("Cannot decide changes unless the latest turn is pending_edit.");
       }
     }

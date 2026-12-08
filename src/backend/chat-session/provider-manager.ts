@@ -9,7 +9,7 @@ import {
 import {
   openAiPreprocessModelConfigs,
   openRouterPreprocessModelConfigs,
-} from "./llm/preprocess-formula-inference";
+} from "./llm/formula-inference";
 
 type SignedInProvider = {
   provider: ModelProvider;

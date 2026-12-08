@@ -1,4 +1,4 @@
-import type { SheetSnapshot } from "../excel-manager";
+import { getColumnLabel, type SheetSnapshot } from "../excel-manager";
 
 export function formatSheetDataAsMarkdown(sheet: SheetSnapshot, data: unknown[][]): string {
   const colLabels: string[] = [];
@@ -40,14 +40,4 @@ function formatCellForMarkdown(cell: unknown): string {
     .replace(/\}/g, "\\u007D")
     .replace(/\|/g, "\\|")
     .replace(/\r?\n/g, "\\n");
-}
-
-function getColumnLabel(index: number): string {
-  let label = "";
-  let temp = index;
-  while (temp >= 0) {
-    label = String.fromCharCode((temp % 26) + 65) + label;
-    temp = Math.floor(temp / 26) - 1;
-  }
-  return label;
 }

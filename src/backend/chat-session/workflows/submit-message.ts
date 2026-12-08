@@ -15,19 +15,12 @@ import { ChatSessionState } from "../chat-session-state";
 export async function* runSubmitMessageWorkflow(
   state: ChatSessionState,
   message: string,
-  workflowId: number,
-  showHumanMessage = true
+  workflowId: number
 ): AsyncGenerator<ChatWorkflowUpdate> {
   const { originalSheet, llmConversationMessages } = await gatherInputs(state);
   const transcript = state.chatState.transcript;
   const transcriptLength = transcript.length;
-  const responseEntry = setupTransition(
-    state,
-    message,
-    workflowId,
-    showHumanMessage,
-    originalSheet
-  );
+  const responseEntry = setupTransition(state, message, workflowId, originalSheet);
   yield;
   try {
     const result = yield* performActions(
@@ -64,13 +57,10 @@ function setupTransition(
   state: ChatSessionState,
   message: string,
   workflowId: number,
-  showHumanMessage: boolean,
   originalSheet: SheetSnapshot
 ): ChatMessageTranscriptItem {
   state.restoreManager.createPotentialRestorePoint(workflowId, state.chatState, originalSheet);
-  if (showHumanMessage) {
-    appendMessage(state.chatState.transcript, "human", message, workflowId);
-  }
+  appendMessage(state.chatState.transcript, "human", message, workflowId);
   appendWorkingTranscriptItem(state.chatState.transcript, "Working...", workflowId);
 
   return {

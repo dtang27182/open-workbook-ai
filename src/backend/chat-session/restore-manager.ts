@@ -1,6 +1,6 @@
 /* global structuredClone */
 
-import type { PendingEdit, ChatState } from "./chat-session-state";
+import type { ChatState } from "./chat-session-state";
 import type { SheetSnapshot } from "./excel-manager";
 
 export type RestorePoint = {
@@ -77,18 +77,8 @@ export class RestoreManager {
       transcript: structuredClone(chatState.transcript),
       llmConversationMessages: [...chatState.llmConversationMessages],
       workflowState: chatState.workflowState,
-      pendingEdit: chatState.pendingEdit ? this.copyPendingEdit(chatState.pendingEdit) : undefined,
-      preprocessedSheetNames: [...chatState.preprocessedSheetNames],
+      pendingEdit: structuredClone(chatState.pendingEdit),
       nextWorkflowId: chatState.nextWorkflowId,
-    };
-  }
-
-  private copyPendingEdit(pendingEdit: PendingEdit): PendingEdit {
-    return {
-      sourceSheetName: pendingEdit.sourceSheetName,
-      diffSheetName: pendingEdit.diffSheetName,
-      workflowId: pendingEdit.workflowId,
-      editExplanation: pendingEdit.editExplanation,
     };
   }
 

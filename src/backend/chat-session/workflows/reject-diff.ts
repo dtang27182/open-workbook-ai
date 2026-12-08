@@ -3,11 +3,9 @@ import type { ChatWorkflowUpdate } from "../chat-session";
 import {
   appendMessage,
   appendWorkingTranscriptItem,
-  getWorkflowHumanMessage,
   removeWorkingTranscriptItem,
 } from "../transcript-helpers";
 import { appendUserDecisionLlmMessage } from "../transcript-helpers";
-import { runSubmitMessageWorkflow } from "./submit-message";
 
 export async function* runRejectDiffWorkflow(
   state: ChatSessionState
@@ -35,7 +33,6 @@ async function* finalize(
   state: ChatSessionState,
   pendingEdit: PendingEdit
 ): AsyncGenerator<ChatWorkflowUpdate> {
-  const shouldContinueOriginalQuery = state.chatState.workflowState === "pending_edit_preprocessed";
   state.restoreManager.discardPotentialRestorePoint(pendingEdit.workflowId);
   state.chatState.pendingEdit = undefined;
   state.chatState.workflowState = "answered";
@@ -49,19 +46,4 @@ async function* finalize(
   appendUserDecisionLlmMessage(state.chatState, "Rejected changes.", pendingEdit.workflowId);
 
   yield;
-  if (shouldContinueOriginalQuery) {
-    appendMessage(
-      state.chatState.transcript,
-      "system",
-      "Continuing with original query.",
-      pendingEdit.workflowId
-    );
-    yield;
-    yield* runSubmitMessageWorkflow(
-      state,
-      getWorkflowHumanMessage(state.chatState.transcript, pendingEdit.workflowId),
-      pendingEdit.workflowId,
-      false
-    );
-  }
 }

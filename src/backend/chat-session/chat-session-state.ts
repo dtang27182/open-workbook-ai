@@ -6,7 +6,6 @@ import type { ExcelManager } from "./excel-manager";
 export type ChatWorkflowStateVals =
   | "answered"
   | "awaiting_clarification"
-  | "pending_edit_preprocessed"
   | "pending_edit"
   | "errored";
 
@@ -15,6 +14,7 @@ export type PendingEdit = {
   diffSheetName: string;
   workflowId: number;
   editExplanation?: string;
+  userRequest: string;
 };
 
 export type ChatState = {
@@ -22,7 +22,6 @@ export type ChatState = {
   llmConversationMessages: LlmConversationHistory;
   workflowState: ChatWorkflowStateVals;
   pendingEdit?: PendingEdit;
-  preprocessedSheetNames: string[];
   nextWorkflowId: number;
 };
 
@@ -33,7 +32,6 @@ export class ChatSessionState {
     transcript: [],
     llmConversationMessages: [],
     workflowState: "answered",
-    preprocessedSheetNames: [],
     nextWorkflowId: 1,
   };
   readonly restoreManager = new RestoreManager();

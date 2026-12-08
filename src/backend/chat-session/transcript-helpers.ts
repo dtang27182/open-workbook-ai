@@ -1,6 +1,6 @@
 import type { ChatState } from "./chat-session-state";
 import type { RestorePoint } from "./restore-manager";
-import type { FormulaInferencePlan } from "./llm/preprocess-formula-inference";
+import type { FormulaInferencePlan } from "./llm/formula-inference";
 import type {
   ChatMessagePresentation,
   ChatMessageTranscriptItem,

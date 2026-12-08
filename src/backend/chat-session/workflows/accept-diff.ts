@@ -8,32 +8,26 @@ import { InferenceRequestCanceledError } from "../llm/inference-client";
 import {
   appendMessage,
   appendWorkingTranscriptItem,
-  getWorkflowHumanMessage,
   insertRestoreTranscriptItem,
   removeWorkingTranscriptItem,
 } from "../transcript-helpers";
 import { appendAssistantLlmMessage, appendUserDecisionLlmMessage } from "../transcript-helpers";
-import { runSubmitMessageWorkflow } from "./submit-message";
 
 export async function* runAcceptDiffWorkflow(
   state: ChatSessionState
 ): AsyncGenerator<ChatWorkflowUpdate> {
   const pendingEdit = state.chatState.pendingEdit!;
-  const shouldAnalyzeUpdate = state.chatState.workflowState === "pending_edit";
-  const userRequest = getWorkflowHumanMessage(state.chatState.transcript, pendingEdit.workflowId);
   setup(state, pendingEdit);
   yield;
   await performActions(state, pendingEdit);
   const restorePoint = yield* finalize(state, pendingEdit);
-  if (shouldAnalyzeUpdate) {
-    yield* appendUpdateAnalysis(
-      state,
-      userRequest,
-      pendingEdit.workflowId,
-      restorePoint.sheet,
-      pendingEdit.sourceSheetName
-    );
-  }
+  yield* appendUpdateAnalysis(
+    state,
+    pendingEdit.userRequest,
+    pendingEdit.workflowId,
+    restorePoint.sheet,
+    pendingEdit.sourceSheetName
+  );
 }
 
 function setup(state: ChatSessionState, pendingEdit: PendingEdit): void {
@@ -56,7 +50,6 @@ async function* finalize(
   state: ChatSessionState,
   pendingEdit: PendingEdit
 ): AsyncGenerator<ChatWorkflowUpdate, RestorePoint> {
-  const shouldContinueOriginalQuery = state.chatState.workflowState === "pending_edit_preprocessed";
   const restorePoint = state.restoreManager.promotePotentialRestorePoint(
     pendingEdit.workflowId,
     pendingEdit.editExplanation
@@ -74,22 +67,6 @@ async function* finalize(
   appendUserDecisionLlmMessage(state.chatState, "Accepted changes.", pendingEdit.workflowId);
 
   yield;
-  if (shouldContinueOriginalQuery) {
-    appendMessage(
-      state.chatState.transcript,
-      "system",
-      "Continuing with original query.",
-      pendingEdit.workflowId
-    );
-    yield;
-    yield* runSubmitMessageWorkflow(
-      state,
-      getWorkflowHumanMessage(state.chatState.transcript, pendingEdit.workflowId),
-      pendingEdit.workflowId,
-      false
-    );
-  }
-
   return restorePoint;
 }
 

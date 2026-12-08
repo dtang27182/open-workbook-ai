@@ -37,6 +37,20 @@ export class ExcelManager {
     });
   }
 
+  async readSheetWithSelection(): Promise<{ sheet: SheetSnapshot; selectedRanges: string[] }> {
+    return (this.excelApi || Excel).run(async (context) => {
+      const { worksheet, areas } = context.workbook.getSelectedRanges();
+      areas.load("items/rowIndex,items/columnIndex,items/rowCount,items/columnCount");
+      const sheet = await this.readSheetSnapshot(context, worksheet);
+      const selectedRanges = areas.items.map(({ rowIndex, columnIndex, rowCount, columnCount }) => {
+        const start = `${getColumnLabel(columnIndex)}${rowIndex + 1}`;
+        const end = `${getColumnLabel(columnIndex + columnCount - 1)}${rowIndex + rowCount}`;
+        return start === end ? start : `${start}:${end}`;
+      });
+      return { sheet, selectedRanges };
+    });
+  }
+
   async readSheet(sheetName: string): Promise<SheetSnapshot> {
     return (this.excelApi || Excel).run(async (context) => {
       const sheet = context.workbook.worksheets.getItem(sheetName);
@@ -278,4 +292,14 @@ export class ExcelManager {
     }
     return index - 1;
   }
+}
+
+export function getColumnLabel(index: number): string {
+  let label = "";
+  let temp = index;
+  while (temp >= 0) {
+    label = String.fromCharCode((temp % 26) + 65) + label;
+    temp = Math.floor(temp / 26) - 1;
+  }
+  return label;
 }

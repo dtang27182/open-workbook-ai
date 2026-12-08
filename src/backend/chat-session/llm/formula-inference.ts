@@ -4,7 +4,7 @@ import { getQuickJS, shouldInterruptAfterDeadline } from "quickjs-emscripten";
 
 import type { CellEdit } from "../excel-manager";
 
-export type PreprocessPromptEvent =
+export type FormulaInferenceEvent =
   | { type: "detection_complete"; plan: FormulaInferencePlan }
   | {
       type: "region_complete";
@@ -62,10 +62,10 @@ export const openAiPreprocessModelConfigs = {
 const formulaInferenceRequestIntervalMs = 5;
 
 export const formulaDetectionInstructions =
-  "You decide whether an Excel worksheet contains hardcoded calculated cells that should be replaced with formulas, and map the related formula regions. The current user message content is JSON containing the complete worksheet context. Use sheetContext.sheetMarkdown for reading the worksheet. Formula cells contain the Excel formula followed by the calculated value in [value: ...]. Do not propose cell edits. Distinguish input assumptions, labels, and manually entered actuals from calculated outputs. Do not select cells that represent dates or calendar headers, including date-like numbers such as Excel date serials, even when they form a repeated or calculable sequence. Hardcoded calculated regions may contain no surviving formulas, so treat repeated numerical relationships across rows or columns as evidence. Return shouldInferFormulas false only when you are confident there are no reliable formula candidates; when uncertain, return true. For every candidate region, identify its target range, structure, source ranges, relationship, and representative evidence cells using A1 addresses without sheet names or $ signs.";
+  "Identify hardcoded cell values within selectedRanges that should be replaced with formulas. The user message contains the complete worksheet context and selectedRanges as sheet-local A1 ranges. Return a separate targetRange for each block of candidates, wholly inside a single selected area. Never bridge a gap between selected areas. You may use the entire worksheet for evidence and source ranges. Use sheetContext.sheetMarkdown for reading the worksheet. Formula cells contain the Excel formula followed by the calculated value in [value: ...]. Do not propose cell edits. Distinguish input assumptions, labels, and manually entered actuals from calculated outputs. Do not select cells that represent dates or calendar headers, including date-like numbers such as Excel date serials, even when they form a repeated or calculable sequence. Hardcoded calculated regions may contain no surviving formulas, so treat repeated numerical relationships across rows or columns as evidence. Return shouldInferFormulas false only when you are confident there are no reliable formula candidates within the selection; when uncertain, return true. For every candidate region, identify its target range, structure, source ranges, relationship, and representative evidence cells using A1 addresses without sheet names or $ signs.";
 
 export const formulaInferenceInstructions =
-  "You infer formulas for one identified region of an Excel worksheet. The current user message content is JSON containing the complete worksheet context and one formula inference region from a previous model pass. Independently verify and correct the proposed relationship. Do not infer formulas outside the supplied targetRange. Hardcoded calculated regions may contain no surviving formulas. Derive the formula pattern and verify it against at least four nonadjacent values spanning multiple rows and columns, accounting for displayed-value rounding. Preserve existing blank cells and use relative, absolute, and mixed references correctly. Return the source of exactly one standalone JavaScript function named generateFormulaEdits with this signature: function generateFormulaEdits() { ... }. Its return type must be Array<{ address: string; newFormula: string }>. The function must algorithmically generate the complete formula edits for the region using loops rather than embedding one array entry per cell. Put all repetition and address-selection logic in the JavaScript function, not in the generated Excel formulas. Generate a different formula string when its concrete references differ. Every generated formula must use only numeric literals, direct A1 cell or range references, arithmetic operators, parentheses, percentages, and SUM. Prefer formulas that look like filling a simple seed formula across the region with appropriate relative, absolute, and mixed references. The function must have no imports, arguments, external dependencies, I/O, network access, or dynamic code execution. Every returned edit must have an address and newFormula string, and every newFormula must be a valid Excel formula beginning with =. Omit cells that should remain blank. If the relationship is unreliable, return a function whose result is an empty array. Use A1 addresses without sheet names or $ signs for edit addresses. Do not change input assumptions, labels, manually entered actuals, or uncertain cells.";
+  "You infer formulas for one identified region of an Excel worksheet. The current user message content is JSON containing the complete worksheet context, selectedRanges, and one formula inference region from a previous model pass. Independently verify and correct the proposed relationship. Generate edits only inside the assigned targetRange within selectedRanges. Formulas may reference inputs anywhere in the worksheet. Hardcoded calculated regions may contain no surviving formulas. Derive the formula pattern and verify it against at least four nonadjacent values spanning multiple rows and columns anywhere in the worksheet, accounting for displayed-value rounding. Preserve existing blank cells and use relative, absolute, and mixed references correctly. Return the source of exactly one standalone JavaScript function named generateFormulaEdits with this signature: function generateFormulaEdits() { ... }. Its return type must be Array<{ address: string; newFormula: string }>. The function must algorithmically generate the complete formula edits for the region using loops rather than embedding one array entry per cell. Put all repetition and address-selection logic in the JavaScript function, not in the generated Excel formulas. Generate a different formula string when its concrete references differ. Every generated formula must use only numeric literals, direct A1 cell or range references, arithmetic operators, parentheses, percentages, and SUM. Prefer formulas that look like filling a simple seed formula across the region with appropriate relative, absolute, and mixed references. The function must have no imports, arguments, external dependencies, I/O, network access, or dynamic code execution. Every returned edit must have an address and newFormula string, and every newFormula must be a valid Excel formula beginning with =. Omit cells that should remain blank. If the relationship is unreliable, return a function whose result is an empty array. Use A1 addresses without sheet names or $ signs for edit addresses. Do not change input assumptions, labels, manually entered actuals, or uncertain cells.";
 
 export const formulaDetectionResponseSchema = {
   format: {
@@ -78,7 +78,7 @@ export const formulaDetectionResponseSchema = {
         shouldInferFormulas: {
           type: "boolean",
           description:
-            "Whether the worksheet has at least one reliably identifiable hardcoded calculated region.",
+            "Whether the selection has at least one reliably identifiable hardcoded calculated region.",
         },
         confidence: {
           type: "string",
@@ -87,18 +87,19 @@ export const formulaDetectionResponseSchema = {
         },
         summary: {
           type: "string",
-          description: "A concise description of the worksheet structure and decision.",
+          description: "A concise description of the selected candidates and detection decision.",
         },
         regions: {
           type: "array",
           description:
-            "Related regions where formulas should be inferred. Empty when shouldInferFormulas is false.",
+            "Blocks of candidate cells within the selected areas. Empty when shouldInferFormulas is false.",
           items: {
             type: "object",
             properties: {
               targetRange: {
                 type: "string",
-                description: "The A1 range containing hardcoded calculated values.",
+                description:
+                  "An A1 block of hardcoded calculations entirely within one selected area.",
               },
               structure: {
                 type: "string",
@@ -154,6 +155,26 @@ export const formulaGeneratorResponseSchema = {
 
 export async function rateLimitFormulaInferenceRequest(index: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, index * formulaInferenceRequestIntervalMs));
+}
+
+export function validateFormulaInferenceTargets(
+  regions: FormulaInferenceRegion[],
+  selectedRanges: string[]
+): void {
+  const areas = selectedRanges.map(parseRange);
+  for (const region of regions) {
+    const target = parseRange(region.targetRange);
+    const contained = areas.some(
+      (area) =>
+        area.start.row <= target.start.row &&
+        area.start.column <= target.start.column &&
+        area.end.row >= target.end.row &&
+        area.end.column >= target.end.column
+    );
+    if (!contained) {
+      throw new Error(`Formula inference target is outside the selection: ${region.targetRange}`);
+    }
+  }
 }
 
 export async function executeFormulaGenerator(
@@ -212,7 +233,7 @@ function parseRange(range: string) {
     throw new Error(`Malformed formula inference range: ${range}`);
   }
   const start = parseAddress(addresses[0]);
-  const end = addresses[1] ? parseAddress(addresses[1]) : start;
+  const end = addresses.length === 2 ? parseAddress(addresses[1]) : start;
   if (start.row > end.row || start.column > end.column) {
     throw new Error(`Malformed formula inference range: ${range}`);
   }

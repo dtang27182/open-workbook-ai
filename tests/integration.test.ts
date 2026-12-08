@@ -286,7 +286,7 @@ function countPreprocessRequests(harness: TestHarness) {
 
 function isPreprocessRequest(request: OpenRouterRequest) {
   const input = JSON.parse(request.input.at(-1)!.content);
-  return input.userRequest === "Preprocess worksheet formulas.";
+  return Array.isArray(input.selectedRanges);
 }
 
 function writeBufferedLogs(context: TestContext, logLines: string[]) {

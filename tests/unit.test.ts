@@ -19,13 +19,9 @@ import {
   ExcelManager,
 } from "../src/backend/chat-session/excel-manager";
 import type { ChatState } from "../src/backend/chat-session/chat-session-state";
-import type {
-  FormulaInferencePlan,
-  PreprocessPromptEvent,
-} from "../src/backend/chat-session/llm/preprocess-formula-inference";
+import type { FormulaInferencePlan } from "../src/backend/chat-session/llm/formula-inference";
 import { OpenrouterKeyStore } from "../src/backend/chat-session/auth/openrouter-api-key";
 import { RestoreManager } from "../src/backend/chat-session/restore-manager";
-import { runPreprocessWorkflow } from "../src/backend/chat-session/workflows/preprocess";
 import {
   formatSheetAsMarkdown,
   formatSheetDataAsMarkdown,
@@ -1092,6 +1088,7 @@ test("Canceling Streamed Replies Restores The Prior Conversation And Input", asy
   await cancelOnPartialReply("Explain the units.\nKeep it brief.");
   await collectSessionUpdates(session.submitMessage("Ask a question"));
   assert.equal(session.getSessionSnapshot().workflowState, "awaiting_clarification");
+  assert.throws(() => session.inferFormulasInSelection(), /awaiting_clarification/);
   await cancelOnPartialReply("Just the first row");
   await collectSessionUpdates(session.submitMessage("All units"));
   await collectSessionUpdates(session.acceptPendingDiff());
@@ -1626,13 +1623,12 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   assert.deepEqual(actions, ["accept", "reject", "restore 7", "clear"]);
 
   for (const state of [
-    "pending_edit_preprocessed",
     "pending_edit",
     "awaiting_clarification",
     "errored",
     "answered",
   ] as const) {
-    const pending = state === "pending_edit" || state === "pending_edit_preprocessed";
+    const pending = state === "pending_edit";
     chatSnapshot.set({ ...chatSnapshot.get(), transcript: [], canSubmit: !pending, canReview: pending, reviewSheetName: "Diff <3>" });
     assert.equal(footer.hidden, !pending);
     assert.equal(form.hidden, pending);
@@ -1803,106 +1799,174 @@ test("Review Decisions Keep Worksheet Effects And The Existing Restore Boundary"
   }
 });
 
-test("Preprocessing Keeps One Structured Plan Through Decisions And Later Restore", async (context) => {
-  const plan: FormulaInferencePlan = {
-    shouldInferFormulas: true,
-    confidence: "medium",
-    summary: "Infer the repeated total.",
-    regions: [
-      {
-        targetRange: "B2",
-        structure: "Total",
-        relationship: "Double the input",
-        sourceRanges: ["B1"],
-        evidenceCells: ["B2"],
+test("Selection inference previews, rejects, accepts and restores through ChatSession", async (context) => {
+  const workbook = createExcelTestWorkbook({
+    activeSheetName: "Forecast",
+    sheets: {
+      Forecast: {
+        rowIndex: 4,
+        columnIndex: 1,
+        formulas: [
+          [10, 5, 20],
+          [12, 6, 24],
+        ],
       },
-    ],
-  };
-  context.mock.method(
-    LLMManager.prototype,
-    "runPreprocessPrompt",
-    async function* (): AsyncGenerator<PreprocessPromptEvent> {
-      yield { type: "detection_complete", plan };
-      yield { type: "region_complete", region: plan.regions[0], cellEditCount: 1 };
-      yield { type: "complete", cellEdits: [{ address: "B2", newFormula: "=600*2" }] };
+      Other: { formulas: [["untouched"]] },
+    },
+  });
+  const areas = [
+    { rowIndex: 4, columnIndex: 1, rowCount: 2, columnCount: 1 },
+    { rowIndex: 4, columnIndex: 3, rowCount: 2, columnCount: 1 },
+  ];
+  const selectedRanges = ["B5:B6", "D5:D6"];
+  const regions = selectedRanges.map((targetRange) => ({
+    targetRange,
+    structure: "calculated column",
+    sourceRanges: ["C5:C6"],
+    relationship: "multiple of the input",
+    evidenceCells: [],
+  }));
+  let analysisRequests = 0;
+  const mocks = installMocks((request) => {
+    const input = JSON.parse(request.input.at(-1)!.content);
+    if (input.updatedSheet) {
+      assert.equal(input.userRequest, "Infer formulas in the selected cells");
+      assert.equal(input.updatedSheet.name, "Forecast");
+      analysisRequests++;
+      return createOutputTextResponse("The hardcoded totals now use formulas.");
     }
-  );
-  for (const decision of ["accept_pending_diff", "reject_pending_diff"] as const) {
-    const workbook = createWorkbook();
-    const chatWindow = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
-    const mocks = installMocks((request) => {
-      assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "");
-      assert.equal(chatWindow.mount.querySelector("textarea")!.disabled, true);
-      assert.equal(
-        chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
-        true
-      );
-      return getOpenRouterResponseBody(request);
-    });
-    try {
-      for await (const _update of runPreprocessWorkflow(chatWindow.session["state"], "Lowercase the headers.", 1)) {
-        chatWindow.app.contentState.chatSnapshot.set(chatWindow.session.getSessionSnapshot());
-      }
-      assert.equal(getChatStateForTest(chatWindow).workflowState, "pending_edit_preprocessed");
-      assert.equal(chatWindow.mount.querySelectorAll(".chat-formula-inference").length, 1);
-      assert.equal(mocks.requests.length, 0);
-      const buttons = Array.from(chatWindow.mount.querySelectorAll(".chat-diff-action"));
-      const firstDiffName = getChatStateForTest(chatWindow).pendingEdit!.diffSheetName;
-      assert.equal(
-        chatWindow.mount.querySelector(".chat-scope .chat-sheet-name")!.textContent,
-        firstDiffName
-      );
-      const review = runChatButtonForTest(chatWindow, decision === "accept_pending_diff" ? "#chat-accept" : "#chat-reject");
-      await waitForBusySnapshot(chatWindow.app);
-      assert.equal(
-        chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
-        true
-      );
-      await review;
-      const chatState = getChatStateForTest(chatWindow);
-      assert.equal(chatState.workflowState, "pending_edit");
-      assert.equal(mocks.requests.length, 1);
-      assert.equal(chatWindow.mount.querySelectorAll(".chat-diff-action").length, 2);
-      buttons.forEach((button, index) => {
-        assert.equal(chatWindow.mount.querySelectorAll(".chat-diff-action")[index], button);
+    assert.deepEqual(input.selectedRanges, selectedRanges);
+    if (input.formulaInferenceRegion) {
+      assert.match(input.sheetContext.valuesMarkdown, /[|] B [|] C [|] D [|]/);
+      const first = input.formulaInferenceRegion.targetRange === "B5:B6";
+      const edit = { address: first ? "B5" : "D5", newFormula: first ? "=C5*2" : "=C5*4" };
+      return createOutputTextResponse({
+        functionSource: `function generateFormulaEdits() { return ${JSON.stringify([edit])}; }`,
       });
-      assert.notEqual(chatState.pendingEdit!.diffSheetName, firstDiffName);
-      assert.equal(
-        chatWindow.mount.querySelector(".chat-scope .chat-sheet-name")!.textContent,
-        chatState.pendingEdit!.diffSheetName
-      );
-      assert.ok(chatState.transcript.every((entry) => entry.kind !== ("diff_review" as string)));
-      const inference = chatState.transcript.filter((entry) => entry.kind === "formula_inference");
-      assert.equal(inference.length, 1);
-      assert.deepEqual(inference[0].plan, plan);
-      const pendingWorkflowId = chatState.pendingEdit!.workflowId;
-      assert.equal(inference[0].workflowId, pendingWorkflowId);
-      await runChatButtonForTest(chatWindow, "#chat-reject");
-      assert.equal(chatWindow.mount.querySelectorAll(".chat-edit-decision").length, 2);
-      assert.equal(
-        chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
-        true
-      );
-      if (decision === "accept_pending_diff") {
-        assert.ok(
-          chatWindow.mount
-            .querySelector(".chat-restore-divider")!
-            .nextElementSibling!.classList.contains("human")
-        );
-        chatWindow.mount.querySelector<HTMLButtonElement>(".chat-message-restore")!.click();
-        chatWindow.mount.querySelector<HTMLButtonElement>(".revision-confirm")!.click();
-        await waitForBackgroundWork();
-        assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
-        assert.equal(chatWindow.mount.querySelector(".chat-formula-inference"), null);
-      } else if (decision === "reject_pending_diff") {
-        assert.equal(chatWindow.mount.querySelector(".chat-message-restore"), null);
-        assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
-      }
-    } finally {
-      await waitForBackgroundWork();
-      mocks.restore();
     }
+    assert.match(input.sheetContext.sheetMarkdown, /[|] B [|] C [|] D [|]/);
+    return createOutputTextResponse({
+      shouldInferFormulas: true,
+      confidence: "high",
+      summary: "Two outputs",
+      regions,
+    });
+  });
+  context.after(mocks.restore);
+  const session = new ChatSession(
+    new ProviderManager(openrouterKeyStore, new OpenAIKeyStore()),
+    workbook.excelApi
+  );
+
+  for (const decision of ["reject", "accept"] as const) {
+    workbook.worksheets.getItem("Other").activate();
+    const action = session.inferFormulasInSelection();
+    assert.throws(() => session.inferFormulasInSelection(), /already running/);
+
+    const requestsBeforeSelection = mocks.requests.length;
+    const updates: ChatSessionSnapshot[] = [];
+    for await (const update of action) {
+      if (updates.length === 0) {
+        assert.equal(update.type, "snapshot");
+        assert.equal(update.actionRunning, true);
+        workbook.worksheets.getItem("Forecast").activate();
+        workbook.selectedAreas = areas;
+      } else if (updates.length === 1) {
+        assert.equal(update.type, "formula_inference_selection");
+        assert.equal(update.sheetName, "Forecast");
+        assert.deepEqual(update.selectedRanges, selectedRanges);
+        assert.equal(update.actionRunning, true);
+        assert.equal(mocks.requests.length, requestsBeforeSelection);
+        workbook.selectedAreas = [{ rowIndex: 0, columnIndex: 0, rowCount: 1, columnCount: 1 }];
+        workbook.worksheets.getItem("Other").activate();
+      }
+      updates.push(update.snapshot);
+    }
+    const review = updates.at(-1)!;
+    assert.equal(review.workflowState, "pending_edit");
+    assert.equal(
+      review.transcript.filter((entry) => entry.kind === "formula_inference").length,
+      decision === "reject" ? 1 : 2
+    );
+    assert.deepEqual(workbook.getSheet(review.reviewSheetName!).formulas[0], ["=C5*2", 5, "=C5*4"]);
+    assert.deepEqual(workbook.getSheet("Forecast").formulas[0], [10, 5, 20]);
+    assert.throws(() => session.inferFormulasInSelection(), /pending_edit/);
+    assert.equal(session.getSessionSnapshot().canReview, true);
+
+    workbook.worksheets.getItem("Other").activate();
+    if (decision === "reject") {
+      await collectSessionUpdates(session.rejectPendingDiff());
+      assert.equal(session.getSessionSnapshot().restorePoints.length, 0);
+      assert.equal(analysisRequests, 0);
+      assert.deepEqual(workbook.getSheet("Forecast").formulas[0], [10, 5, 20]);
+    } else if (decision === "accept") {
+      workbook.worksheets.getItem("Forecast").getCell(4, 2).formulas = [[8]];
+      workbook.worksheets.getItem(review.reviewSheetName!).getCell(4, 1).formulas = [["=C5*3"]];
+      await collectSessionUpdates(session.acceptPendingDiff());
+      assert.deepEqual(workbook.getSheet("Forecast").formulas[0], ["=C5*3", 5, "=C5*4"]);
+      assert.deepEqual(workbook.getSheet("Other").formulas, [["untouched"]]);
+      assert.equal(analysisRequests, 1);
+    }
+    assert.equal(workbook.hasSheet(review.reviewSheetName!), false);
+    assert.equal(session.getSessionSnapshot().workflowState, "answered");
   }
+  const [checkpoint] = session.getSessionSnapshot().restorePoints;
+  await collectSessionUpdates(session.restoreToPoint(checkpoint.id));
+  assert.deepEqual(workbook.getSheet("Forecast").formulas[0], [10, 5, 20]);
+});
+
+test("Selection inference rejects out-of-scope regions and edits and can run again", async (context) => {
+  const workbook = createWorkbook();
+  workbook.selectedAreas = [
+    { rowIndex: 0, columnIndex: 0, rowCount: 2, columnCount: 1 },
+    { rowIndex: 0, columnIndex: 2, rowCount: 2, columnCount: 1 },
+  ];
+  let targetRange = "A1:C2";
+  let attempts = 0;
+  const mocks = installMocks((request) => {
+    const input = JSON.parse(request.input.at(-1)!.content);
+    if (input.formulaInferenceRegion) {
+      attempts++;
+      return createOutputTextResponse({
+        functionSource:
+          'function generateFormulaEdits() { return [{ address: "B2", newFormula: "=1" }]; }',
+      });
+    }
+    if (targetRange === "") return createNoEditResponse();
+    return createOutputTextResponse({
+      shouldInferFormulas: true,
+      confidence: "high",
+      summary: "Candidate",
+      regions: [
+        { targetRange, sourceRanges: [], evidenceCells: [], structure: "", relationship: "" },
+      ],
+    });
+  });
+  context.after(mocks.restore);
+  const session = new ChatSession(
+    new ProviderManager(openrouterKeyStore, new OpenAIKeyStore()),
+    workbook.excelApi
+  );
+  await collectSessionUpdates(session.inferFormulasInSelection());
+  assert.equal(session.getSessionSnapshot().workflowState, "errored");
+  assert.equal(
+    session.getSessionSnapshot().transcript.some((entry) => entry.kind === "formula_inference"),
+    false
+  );
+  assert.equal(attempts, 0);
+
+  targetRange = "A1:A2";
+  await collectSessionUpdates(session.inferFormulasInSelection());
+  assert.equal(session.getSessionSnapshot().workflowState, "errored");
+  assert.equal(attempts, 2);
+  assert.equal(workbook.hasSheet("Diff 1"), false);
+
+  targetRange = "";
+  await collectSessionUpdates(session.inferFormulasInSelection());
+  assert.equal(session.getSessionSnapshot().workflowState, "answered");
+  assert.equal(session.getSessionSnapshot().pendingEdit, undefined);
+  assert.equal(session.getSessionSnapshot().restorePoints.length, 0);
+  assert.equal(workbook.hasSheet("Diff 1"), false);
 });
 
 test(
@@ -2354,7 +2418,7 @@ test("LLM Manager Preserves Preprocess Scenario And Update Analysis Operations",
 
   try {
     const preprocessEvents = [];
-    for await (const event of manager.runPreprocessPrompt(originalSheet)) {
+    for await (const event of manager.runFormulaInference(originalSheet, ["A1"])) {
       preprocessEvents.push(event);
     }
     assert.deepEqual(preprocessEvents, [{ type: "complete", cellEdits: [] }]);
@@ -2446,7 +2510,7 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
       [{ purpose: "Output", address: "A1:A1" }],
       []
     );
-    for await (const _event of manager.runPreprocessPrompt(sheet)) {
+    for await (const _event of manager.runFormulaInference(sheet, ["A1"])) {
       // Consume preprocessing without a proposed edit.
     }
     providerManager.setModel("openai/gpt-6.1-sol:exacto");
@@ -2769,7 +2833,7 @@ test("OpenAI Preprocessing Uses Native Detection And Region Models On Retry", as
   const providerManager = new ProviderManager(openrouterStore, openAiStore);
   const manager = new LLMManager(providerManager);
   const events = [];
-  for await (const event of manager.runPreprocessPrompt(createRestoreManagerSheet("Sheet1"))) {
+  for await (const event of manager.runFormulaInference(createRestoreManagerSheet("Sheet1"), ["A1"])) {
     events.push(event.type);
   }
   assert.deepEqual(events, ["detection_complete", "region_complete", "complete"]);
@@ -2919,7 +2983,6 @@ function createRestoreManagerChatState(): ChatState {
     ],
     llmConversationMessages: [{ role: "user", text: "Initial request", workflowId: 1 }],
     workflowState: "answered",
-    preprocessedSheetNames: [],
     nextWorkflowId: 1,
   };
 }
@@ -3007,7 +3070,7 @@ function getOpenRouterResponseBody(requestBody: OpenRouterRequestBody) {
 
 function isPreprocessRequest(requestBody: OpenRouterRequestBody) {
   const input = JSON.parse(requestBody.input.at(-1)!.content);
-  return input.userRequest === "Preprocess worksheet formulas.";
+  return Array.isArray(input.selectedRanges);
 }
 
 async function waitForBusySnapshot(app: ReturnType<typeof createTaskpaneAppForTest>): Promise<void> {

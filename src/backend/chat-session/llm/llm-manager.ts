@@ -14,7 +14,7 @@ import {
 } from "./inference-client";
 import type { SheetSnapshot, CellEdit } from "../excel-manager";
 import {
-  type PreprocessPromptEvent,
+  type FormulaInferenceEvent,
   executeFormulaGenerator,
   formulaDetectionInstructions,
   formulaDetectionResponseSchema,
@@ -23,7 +23,8 @@ import {
   type FormulaInferencePlan,
   formulaInferenceInstructions,
   rateLimitFormulaInferenceRequest,
-} from "./preprocess-formula-inference";
+  validateFormulaInferenceTargets,
+} from "./formula-inference";
 import { ProviderManager } from "../provider-manager";
 import { formatSheetAsMarkdown, formatSheetDataAsMarkdown } from "./sheet-markdown";
 import type { MainModelConfig } from "./main-model-options";
@@ -307,9 +308,12 @@ export class LLMManager {
     this.inferenceClient.cancelActiveRequest();
   }
 
-  async *runPreprocessPrompt(sheet: SheetSnapshot): AsyncGenerator<PreprocessPromptEvent> {
-    const preprocessStartTime = Date.now();
-    console.dir("Initiating sheet preprocessing");
+  async *runFormulaInference(
+    sheet: SheetSnapshot,
+    selectedRanges: string[]
+  ): AsyncGenerator<FormulaInferenceEvent> {
+    const inferenceStartTime = Date.now();
+    console.dir("Inferring formulas in the selected areas");
     const sheetContext = buildSheetContext(sheet);
     const detectionSheetContext = buildCompactSheetContext(sheet);
     const detectionResponse = await this.inferenceClient.request({
@@ -319,7 +323,8 @@ export class LLMManager {
         {
           role: "user",
           content: JSON.stringify({
-            userRequest: "Preprocess worksheet formulas.",
+            userRequest: "Identify hardcoded calculations in the selected areas.",
+            selectedRanges: selectedRanges,
             sheetContext: detectionSheetContext,
           }),
         },
@@ -331,6 +336,7 @@ export class LLMManager {
       extractOpenRouterText(detectionResponse)
     ) as FormulaInferencePlan;
     if (formulaInferencePlan.shouldInferFormulas) {
+      validateFormulaInferenceTargets(formulaInferencePlan.regions, selectedRanges);
       yield { type: "detection_complete", plan: formulaInferencePlan };
     }
 
@@ -344,7 +350,7 @@ export class LLMManager {
         this.inferenceClient,
         this.providerManager.getPreprocessModelConfigs().inference,
         formulaInferencePlan,
-        sheetContext,
+        { sheetContext, selectedRanges },
         (regionResult) => {
           completedRegionResults.push(regionResult);
           resolveNextRegionResult?.();
@@ -368,14 +374,14 @@ export class LLMManager {
         };
       }
       const regionResults = await regionResultsPromise;
-      cellEdits = validatePreprocessEdits(
+      cellEdits = validateFormulaEdits(
         sheet,
         regionResults.flatMap((regionResult) => regionResult.cellEdits)
       );
     }
 
     console.dir({
-      preprocessTotalDurationSeconds: (Date.now() - preprocessStartTime) / 1000,
+      formulaInferenceDurationSeconds: (Date.now() - inferenceStartTime) / 1000,
     });
     yield {
       type: "complete",
@@ -669,11 +675,16 @@ type FormulaInferenceRegionResult = {
   cellEdits: CellEdit[];
 };
 
+type FormulaInferenceInput = {
+  sheetContext: ReturnType<typeof buildSheetContext>;
+  selectedRanges: string[];
+};
+
 async function inferFormulaRegions(
   inferenceClient: InferenceClient,
   formulaInferenceModelConfig: MainModelConfig,
   formulaInferencePlan: FormulaInferencePlan,
-  sheetContext: ReturnType<typeof buildSheetContext>,
+  input: FormulaInferenceInput,
   onRegionComplete: (regionResult: FormulaInferenceRegionResult) => void
 ) {
   return Promise.all(
@@ -683,7 +694,7 @@ async function inferFormulaRegions(
         inferenceClient,
         formulaInferenceModelConfig,
         region,
-        sheetContext
+        input
       );
       onRegionComplete(regionResult);
       return regionResult;
@@ -695,7 +706,7 @@ async function inferFormulaRegionWithRetry(
   inferenceClient: InferenceClient,
   formulaInferenceModelConfig: MainModelConfig,
   region: FormulaInferencePlan["regions"][number],
-  sheetContext: ReturnType<typeof buildSheetContext>
+  input: FormulaInferenceInput
 ): Promise<FormulaInferenceRegionResult> {
   let regionResult: FormulaInferenceRegionResult;
   try {
@@ -703,7 +714,7 @@ async function inferFormulaRegionWithRetry(
       inferenceClient,
       formulaInferenceModelConfig,
       region,
-      sheetContext,
+      input,
       1
     );
   } catch (firstError) {
@@ -717,7 +728,7 @@ async function inferFormulaRegionWithRetry(
         inferenceClient,
         formulaInferenceModelConfig,
         region,
-        sheetContext,
+        input,
         2
       );
     } catch (secondError) {
@@ -736,7 +747,7 @@ async function inferFormulaRegion(
   inferenceClient: InferenceClient,
   formulaInferenceModelConfig: MainModelConfig,
   region: FormulaInferencePlan["regions"][number],
-  sheetContext: ReturnType<typeof buildSheetContext>,
+  input: FormulaInferenceInput,
   attemptNumber: number
 ): Promise<FormulaInferenceRegionResult> {
   const response = await inferenceClient.request({
@@ -749,7 +760,7 @@ async function inferFormulaRegion(
           userRequest:
             "Generate the formulas for every reliably inferred hardcoded calculation in this region.",
           formulaInferenceRegion: region,
-          sheetContext,
+          ...input,
         }),
       },
     ],
@@ -773,7 +784,7 @@ async function inferFormulaRegion(
   };
 }
 
-function validatePreprocessEdits(sheet: SheetSnapshot, cellEdits: CellEdit[]) {
+function validateFormulaEdits(sheet: SheetSnapshot, cellEdits: CellEdit[]) {
   const merged = new Map<string, { edit: CellEdit; row: number; column: number }>();
   for (const edit of cellEdits) {
     const match = /^([A-Z]+)([1-9][0-9]*)$/i.exec(edit.address);
