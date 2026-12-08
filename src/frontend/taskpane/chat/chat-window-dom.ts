@@ -53,7 +53,7 @@ export function updateReviewWarning(mount: HTMLElement, diffSheetName: string | 
     sheetName.textContent = diffSheetName;
     scope.replaceChildren("Changes staged on ", sheetName, " — original untouched");
   } else {
-    scope.textContent = "Active worksheet";
+    scope.textContent = "";
   }
 }
 

@@ -1521,7 +1521,7 @@ test("Chat Window Retains Its Draft On Clear And Captures Multiline Submission B
     );
     assert.equal(input.disabled, false);
     assert.equal(send.disabled, true);
-    assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+    assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "");
     assert.equal(chatWindow.mount.querySelector("form"), form);
   } finally {
     await waitForBackgroundWork();
@@ -1660,7 +1660,7 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
   assert.equal(input.value, "Keep this\nunsent draft");
   assert.equal(mount.querySelector("form"), form);
   chatSnapshot.set({ ...chatSnapshot.get(), reviewSheetName: undefined });
-  assert.equal(mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+  assert.equal(mount.querySelector(".chat-scope")!.textContent, "");
 });
 
 test("Inference Cards Render Structured Fields And Confidence Without Interpreting HTML", () => {
@@ -1787,7 +1787,7 @@ test("Review Decisions Keep Worksheet Effects And The Existing Restore Boundary"
         assert.deepEqual(workbook.getSheet("Sheet1").formulas, sheetFormulas);
         assert.equal(chatWindow.mount.querySelector(".chat-edit-decision"), null);
         assert.equal(getChatStateForTest(chatWindow).transcript.length, 1);
-        assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+        assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "");
         buttons.forEach((button, index) => {
           assert.equal(footer.querySelectorAll("button")[index], button);
         });
@@ -1831,7 +1831,7 @@ test("Preprocessing Keeps One Structured Plan Through Decisions And Later Restor
     const workbook = createWorkbook();
     const chatWindow = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
     const mocks = installMocks((request) => {
-      assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+      assert.equal(chatWindow.mount.querySelector(".chat-scope")!.textContent, "");
       assert.equal(chatWindow.mount.querySelector("textarea")!.disabled, true);
       assert.equal(
         chatWindow.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden,
@@ -1938,7 +1938,7 @@ test(
       // Although the workflow state is answered, analysis still owns the action.
       assert.equal(getChatStateForTest(chatWindow).workflowState, "answered");
       assert.ok(mount.querySelector(".chat-edit-decision.accepted"));
-      assert.equal(mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+      assert.equal(mount.querySelector(".chat-scope")!.textContent, "");
       assert.ok(mount.querySelector(".chat-working"));
       assert.equal(footer.hidden, true);
       assert.equal(mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, false);
@@ -2013,7 +2013,7 @@ test("Review Warning Remains Until Worksheet Rejection Completes", async (contex
     finishDeletion();
     await rejection;
     assert.equal(getChatStateForTest(chatWindow).workflowState, "answered");
-    assert.equal(mount.querySelector(".chat-scope")!.textContent, "Active worksheet");
+    assert.equal(mount.querySelector(".chat-scope")!.textContent, "");
     assert.equal(mount.querySelector(".provider-link-details")!.classList.contains("review-pending"), false);
   } finally {
     finishDeletion();
@@ -2040,7 +2040,7 @@ test("Failed Review Removes Footer Even When Pending Edit Data Remains", async (
     assert.equal(chatWindow.mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, false);
     assert.equal(
       chatWindow.mount.querySelector(".chat-scope")!.textContent,
-      "Active worksheet"
+      ""
     );
     assert.equal(chatWindow.mount.querySelector(".chat-edit-decision"), null);
     assert.equal(chatWindow.mount.querySelector("textarea")!.disabled, false);
