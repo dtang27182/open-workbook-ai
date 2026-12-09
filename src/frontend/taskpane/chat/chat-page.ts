@@ -19,7 +19,10 @@ export class ChatPage implements Component<ChatPageEvent> {
     mount.innerHTML = html;
     new SignedInHeader(mount, "chat_page");
     const panel = mount.querySelector<HTMLElement>("#chat-window")!;
-    new ChatInput(panel.querySelector<HTMLElement>(".chat-input-mount")!, panel);
+    let inferenceRunning = false;
+    new ChatInput(panel.querySelector<HTMLElement>(".chat-input-mount")!, panel, (running) => {
+      inferenceRunning = running;
+    });
 
     panel.querySelector<HTMLButtonElement>("#chat-clear")!.onclick = () => {
       app.backend.chatSession.resetChat();
@@ -34,7 +37,7 @@ export class ChatPage implements Component<ChatPageEvent> {
 
     app.contentState.chatSnapshot.subscribe((snapshot) => {
       this.openItem?.updateUIState("close");
-      renderChatTranscript(panel, snapshot, this);
+      renderChatTranscript(panel, snapshot, this, inferenceRunning && snapshot.actionRunning);
       updateReviewWarning(panel, snapshot.reviewSheetName);
     });
   }

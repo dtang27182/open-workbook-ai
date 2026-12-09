@@ -23,7 +23,8 @@ export class ChatInput implements Component<ChatInputEvent> {
 
   constructor(
     private readonly mount: HTMLElement,
-    panel: HTMLElement
+    panel: HTMLElement,
+    setInferenceRunning: (running: boolean) => void
   ) {
     mount.innerHTML = html;
     this.form = mount.querySelector<HTMLFormElement>("#chat-form")!;
@@ -34,6 +35,20 @@ export class ChatInput implements Component<ChatInputEvent> {
     this.stopLabel = this.stopButton.querySelector<HTMLElement>(".chat-stop-label")!;
     this.stopNotice = this.form.querySelector<HTMLElement>("#chat-stop-notice")!;
     const modelSelect = this.form.querySelector<HTMLSelectElement>("#chat-model")!;
+    const inferButton = this.form.querySelector<HTMLButtonElement>("#chat-infer")!;
+    inferButton.onclick = async () => {
+      const updates = app.backend.chatSession.inferFormulasInSelection();
+      inferButton.disabled = true;
+      this.stopNotice.textContent = "";
+      setInferenceRunning(true);
+      try {
+        for await (const update of updates) {
+          app.contentState.chatSnapshot.set(update.snapshot);
+        }
+      } finally {
+        setInferenceRunning(false);
+      }
+    };
     modelSelect.onchange = () => {
       app.backend.chatSession.setModel(modelSelect.value as MainModelId);
       app.contentState.chatSnapshot.set(app.backend.chatSession.getSessionSnapshot());
@@ -129,6 +144,9 @@ export class ChatInput implements Component<ChatInputEvent> {
       this.form.hidden = snapshot.canReview;
       reviewFooter.hidden = !snapshot.canReview;
       this.input.disabled = !snapshot.canSubmit;
+      inferButton.disabled =
+        snapshot.actionRunning ||
+        (snapshot.workflowState !== "answered" && snapshot.workflowState !== "errored");
       this.renderActions();
       if (snapshot.provider !== previousProvider) {
         modelSelect.replaceChildren(

@@ -218,6 +218,21 @@
   animation: chat-working-pulse 1s ease-in-out infinite;
 }
 
+.chat-working.inference {
+  background: #EEF7F1;
+  border-color: #C4E2CF;
+}
+
+.chat-working.inference .chat-working-indicator {
+  background: #107C41;
+}
+
+.fx-glyph {
+  color: #107C41;
+  font: italic 700 13px/1 "Cambria Math", Cambria, Georgia, serif;
+  letter-spacing: -.02em;
+}
+
 @keyframes chat-working-pulse {
   0%,
   100% {
@@ -486,6 +501,26 @@
   border-color: var(--stroke);
   color: var(--ink-tertiary);
   opacity: 1;
+}
+
+.chat-infer {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.chat-infer:disabled {
+  background: var(--surface);
+  border-color: var(--stroke);
+  color: var(--ink-tertiary);
+}
+
+.chat-infer:disabled .fx-glyph {
+  color: var(--disabled);
 }
 
 .btn-send, .btn-stop {

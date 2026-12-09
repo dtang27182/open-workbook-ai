@@ -1,0 +1,4454 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Task Pane - Infer Formulas (Option A)</title><style>
+body{margin:0;background:#EFEFEF;font-family:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,sans-serif;color:#1B1B1B}
+.page{padding:48px;display:flex;flex-direction:column;gap:28px}
+h1{margin:0;font-size:28px;font-weight:600} .lede{margin:6px 0 0;font-size:14px;line-height:1.55;color:#5C5C5C;max-width:860px}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px}
+.row{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+.frame{width:350px;display:flex;flex-direction:column;gap:10px}
+.frame-label{font-size:12px;font-weight:600;color:#5C5C5C;font-family:Consolas,"Cascadia Mono",monospace} .frame-label b{color:#0F6CBD}
+.pane-frame{width:350px;height:600px;border:1px solid #D6D6D6;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.06);display:block}
+.cap{margin:0;font-size:12.5px;line-height:1.5;color:#444}
+.card{background:#fff;border:1px solid #E3E3E3;border-radius:8px;padding:14px 18px;max-width:1100px;font-size:13px;line-height:1.55} .card ul{margin:6px 0 0;padding-left:18px}
+</style></head><body><div class="page">
+<header><h1>Infer formulas button</h1><p class="lede">Each screen is drawn with the repo's own CSS (<code>taskpane.css</code>, <code>signed-in-header.css</code>, <code>chat-page.css</code>) and the markup that <code>chat-page</code>, <code>chat-input</code> and <code>chat-window-dom</code> produce. The new pieces are the fx Infer button and a green style for the inference working row.</p></header>
+<div class="row"><div class="frame"><div class="frame-label"><b>1</b> · Ready</div><iframe class="pane-frame" srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;:root {
+  --accent: #0F6CBD;
+  --accent-hover: #115EA3;
+  --accent-tint: #EFF6FC;
+  --accent-tint-stroke: #DCEAF7;
+  --accent-stroke: #C7DCF0;
+  --ink: #1B1B1B;
+  --ink-secondary: #5C5C5C;
+  --ink-tertiary: #616161;
+  --surface: #FFFFFF;
+  --surface-alt: #FAFAFA;
+  --surface-bubble: #F7F7F7;
+  --surface-hover: #F5F5F5;
+  --stroke: #E3E3E3;
+  --stroke-control: #D1D1D1;
+  --success: #0E7A0B;
+  --success-tint: #F1F8F1;
+  --success-stroke: #CFE8CF;
+  --success-ink: #0B5A0B;
+  --danger: #A4262C;
+  --danger-tint: #FFF6F6;
+  --danger-stroke: #F1D3D4;
+  --danger-tag: #FDECEC;
+  --warning: #C29200;
+  --warning-tint: #FFF9EC;
+  --warning-stroke: #F3E4C0;
+  --warning-ink: #7A5A00;
+  --disabled: #C8C6C4;
+  --font-mono: Consolas, &quot;Cascadia Mono&quot;, monospace;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.taskpane-body {
+  font-family: &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+  height: 100vh;
+  min-height: 0;
+  min-width: 0;
+}
+
+#app-body {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+/* Keep the active page in the pane&#x27;s flex layout through the page manager&#x27;s mount. */
+#app-body &gt; div {
+  display: contents;
+}
+
+.account-menu-overlay {
+  position: relative;
+}
+
+.account-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-menu-trigger:hover, .account-menu-overlay:has(:popover-open) .account-menu-trigger {
+  background: var(--surface-hover);
+}
+
+.account-menu {
+  position: fixed;
+  inset: 84px 12px auto auto;
+  margin: 0;
+  width: 196px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+}
+
+@supports (top: anchor(bottom)) {
+  .account-menu-trigger {
+    anchor-name: --menu-trigger;
+  }
+
+  .account-menu {
+    position-anchor: --menu-trigger;
+    top: calc(anchor(bottom, 80px) + 4px);
+    right: anchor(right, 12px);
+  }
+}
+
+.account-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-menu-caption {
+  padding: 6px 10px 2px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu-item:hover, .account-help-link:hover {
+  background: var(--surface-hover);
+}
+
+.account-menu-item svg {
+  flex: 0 0 auto;
+  color: #424242;
+}
+
+.account-menu-help summary {
+  gap: 4px;
+  padding-inline: 8px 6px;
+}
+
+.account-menu-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-item .account-menu-chevron {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.account-menu-help[open] .account-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.account-help-links {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 0 17px;
+  padding-left: 5px;
+  border-left: 1px solid var(--stroke);
+}
+
+.account-help-link {
+  display: grid;
+  gap: 1px;
+  padding: 5px 2px 5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 17px;
+  text-decoration: none;
+}
+
+.account-help-link:hover .account-help-destination,
+.account-help-link:focus-visible .account-help-destination {
+  text-decoration: underline;
+}
+
+.account-help-destination {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-help-destination svg {
+  flex: 0 0 auto;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: #EFEFEF;
+}
+
+.pane, .pane * {
+  box-sizing: border-box;
+}
+
+.pane [hidden], .pane[hidden] {
+  display: none;
+}
+
+.pane :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pane a {
+  color: var(--accent);
+}
+
+.pane a:hover {
+  color: var(--accent-hover);
+}
+
+.pane .account-help-link, .pane .account-help-link:hover {
+  color: var(--ink);
+}
+
+.btn {
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:hover:enabled, .btn:active:enabled {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+}
+
+.btn-secondary:hover:enabled, .btn-secondary:active:enabled {
+  background: var(--surface-hover);
+}
+
+.btn:disabled {
+  background: var(--disabled);
+  color: var(--surface);
+  cursor: default;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.auth-error {
+  color: var(--danger);
+}
+
+.signed-in-header {
+  flex: 0 0 auto;
+}
+
+.chat-mark {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+
+.signed-in-navigation, .page-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.signed-in-navigation {
+  gap: 6px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.page-tabs button {
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-current=&quot;page&quot;] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.revision-count {
+  margin-left: 3px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-menu-mount {
+  margin: 0 0 4px auto;
+}
+
+.chat-view[hidden] {
+  display: none;
+}
+
+.chat-view, .chat-window {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.provider-link-details {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid #EFEFEF;
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+}
+
+.chat-scope {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.provider-link-details.review-pending {
+  background: var(--warning-tint);
+  border-color: var(--warning-stroke);
+  color: var(--warning-ink);
+}
+
+.review-pending::before {
+  content: &quot;&quot;;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.review-pending .chat-scope {
+  font-family: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-sheet-name {
+  font-family: var(--font-mono);
+}
+
+#chat-clear {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+#chat-clear:hover:enabled, #chat-clear:active:enabled {
+  background: #F0F0F0;
+  border-color: var(--stroke);
+}
+
+.chat-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 12px;
+  overflow-y: auto;
+}
+
+.chat-messages &gt; * {
+  flex-shrink: 0;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.chat-message-source {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.chat-message-text {
+  min-width: 0;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.chat-message.system &gt; .chat-message-text {
+  align-self: flex-start;
+  max-width: 92%;
+  background: var(--surface-bubble);
+  border: 1px solid #ECECEC;
+  border-radius: 8px 8px 8px 3px;
+}
+
+.chat-message.human {
+  align-self: flex-end;
+  max-width: 86%;
+  line-height: 1.45;
+}
+
+.chat-message.human .chat-message-text {
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-tint-stroke);
+  border-radius: 8px 8px 3px 8px;
+  white-space: pre-wrap;
+}
+
+.chat-message-text p,
+.chat-message-text ul,
+.chat-message-text ol,
+.chat-message-text pre {
+  margin: 0 0 8px;
+}
+
+.chat-message-text &gt; :first-child {
+  margin-top: 0;
+}
+
+.chat-message-text &gt; :last-child {
+  margin-bottom: 0;
+}
+
+.chat-message-text ul, .chat-message-text ol {
+  padding-left: 20px;
+}
+
+.chat-message-text pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 8px;
+  background: var(--surface-alt);
+  white-space: pre;
+}
+
+.chat-message-text code, .chat-inference-card code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chat-message-text :not(pre) &gt; code, .chat-inference-card code {
+  padding: 1px 5px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.chat-message-text table {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.chat-message-text th, .chat-message-text td {
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  text-align: left;
+}
+
+.chat-message-text th {
+  background: var(--surface-alt);
+}
+
+.chat-message-text img {
+  max-width: 100%;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-working-indicator {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: chat-working-pulse 1s ease-in-out infinite;
+}
+
+@keyframes chat-working-pulse {
+  0%,
+  100% {
+    opacity: .3;
+    transform: scale(.7);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-indicator {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-confidence-bars {
+  display: flex;
+  gap: 2px;
+}
+
+.chat-confidence-bar {
+  width: 16px;
+  height: 4px;
+  background: var(--stroke);
+  border-radius: 2px;
+}
+
+.chat-confidence-bar.filled {
+  background: var(--success);
+}
+
+.chat-confidence-value {
+  color: var(--ink-secondary);
+  text-transform: capitalize;
+}
+
+.chat-inference-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.chat-inference-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-inference-card {
+  padding: 8px 9px;
+  border: 1px solid #E8E8E8;
+  border-radius: 6px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.chat-inference-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.chat-inference-card p {
+  margin: 0;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.chat-inference-references {
+  margin-top: 5px;
+  color: var(--ink-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-edit-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-edit-decision.accepted {
+  background: var(--success-tint);
+  border-color: var(--success-stroke);
+  color: var(--success-ink);
+}
+
+.chat-decision-indicator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--disabled);
+  color: var(--surface);
+  font-size: 9px;
+}
+
+.accepted .chat-decision-indicator {
+  background: var(--success);
+}
+
+.chat-restore-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-restore-line {
+  flex: 1;
+  border-top: 1px solid var(--stroke);
+}
+
+.chat-restore-caption {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+}
+
+.chat-restore-caption::before {
+  content: &quot;&quot;;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-restore-divider:has([aria-expanded=&quot;true&quot;]) .chat-restore-caption::before,
+.chat-pending-undo .chat-restore-caption::before {
+  background: var(--danger);
+}
+
+.chat-pending-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-stroke);
+  border-radius: 6px;
+}
+
+.chat-messages &gt; .revision-confirmation {
+  margin-top: 0;
+}
+
+.chat-message-restore {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-color: var(--accent-stroke);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+.chat-message-restore[aria-expanded=&quot;true&quot;], .chat-message-restore:hover:enabled, .chat-message-restore:active:enabled {
+  background: var(--accent-tint);
+}
+
+.chat-input-mount {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid #E8E8E8;
+}
+
+.chat-review-footer {
+  padding: 10px 12px;
+}
+
+.chat-diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-diff-action {
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  background: var(--surface-alt);
+}
+
+.chat-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-model-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-form textarea {
+  --chat-input-min-height: 34px;
+  box-sizing: border-box;
+  height: var(--chat-input-min-height);
+  min-height: var(--chat-input-min-height);
+  resize: none;
+  overflow-y: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 18px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.chat-form textarea::placeholder {
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.chat-form textarea:disabled {
+  border-color: var(--stroke);
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.btn-send, .btn-stop {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 14px;
+}
+
+.btn-stop {
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+
+.btn-stop:disabled {
+  background: var(--surface);
+  color: var(--ink-tertiary);
+}
+
+.chat-stop-icon {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#chat-stop-notice {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+#chat-stop-notice:empty {
+  position: absolute;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* NEW: Infer formulas button (only new style) */
+.chat-infer { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+.chat-infer:disabled { background: var(--surface); color: var(--ink-tertiary); border-color: var(--stroke); }
+/* NEW: green working row for formula inference only */
+.chat-working.inference { background: #EEF7F1; border-color: #C4E2CF; }
+.chat-working.inference .chat-working-indicator { background: #107C41; }
+.fx-glyph { font-family: &quot;Cambria Math&quot;, Cambria, Georgia, serif; font-style: italic; font-weight: 700; font-size: 13px; letter-spacing: -.02em; line-height: 1; color: #107C41; }
+.chat-infer { display: inline-flex; align-items: center; gap: 5px; }
+.chat-infer:disabled .fx-glyph { color: var(--disabled); }
+&lt;/style&gt;&lt;/head&gt;&lt;body class=&quot;taskpane-body&quot;&gt;&lt;main id=&quot;app-body&quot; class=&quot;pane&quot;&gt;
+&lt;section id=&quot;chat-page&quot; class=&quot;chat-view&quot;&gt;&lt;header class=&quot;signed-in-header&quot;&gt;&lt;div class=&quot;signed-in-navigation&quot;&gt;
+&lt;img class=&quot;chat-mark&quot; src=&quot;data:image/png;base64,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&quot; alt=&quot;&quot; width=&quot;20&quot; height=&quot;20&quot; /&gt;
+&lt;nav class=&quot;page-tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;chat-tab&quot; aria-current=&quot;page&quot;&gt;Chat&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;revisions-tab&quot;&gt;Revisions &lt;span class=&quot;revision-count&quot;&gt;0&lt;/span&gt;&lt;/button&gt;&lt;/nav&gt;
+&lt;div class=&quot;account-menu-mount&quot;&gt;&lt;div class=&quot;account-menu-overlay&quot;&gt;&lt;button class=&quot;account-menu-trigger&quot; type=&quot;button&quot;&gt;≡&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/header&gt;&lt;div id=&quot;chat-window&quot; class=&quot;chat-window&quot;&gt;
+&lt;div class=&quot;provider-link-details&quot;&gt;&lt;span class=&quot;chat-scope&quot;&gt;&lt;/span&gt;&lt;button id=&quot;chat-clear&quot; class=&quot;btn btn-secondary btn-compact&quot; type=&quot;button&quot;&gt;Clear chat&lt;/button&gt;&lt;/div&gt;
+&lt;div id=&quot;chat-messages&quot; class=&quot;chat-messages&quot;&gt;&lt;div class=&quot;chat-message human&quot;&gt;&lt;div class=&quot;chat-message-text&quot;&gt;What drives EBITDA here?&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;EBITDA is gross profit minus opex. Gross profit moves with revenue, which grows 4% a month from &lt;code&gt;B3&lt;/code&gt;.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-input-mount&quot;&gt;&lt;form class=&quot;chat-form&quot;&gt;&lt;div id=&quot;chat-stop-notice&quot; role=&quot;status&quot;&gt;&lt;/div&gt;
+&lt;textarea rows=&quot;1&quot; placeholder=&quot;Ask about the active worksheet&quot;&gt;&lt;/textarea&gt;
+&lt;div class=&quot;chat-form-actions&quot;&gt;&lt;select class=&quot;chat-model-select&quot;&gt;&lt;option&gt;GPT-5.1&lt;/option&gt;&lt;/select&gt;
+&lt;button class=&quot;btn btn-secondary chat-infer&quot; type=&quot;button&quot; title=&quot;Infer formulas in the selected cells&quot; aria-label=&quot;Infer formulas&quot;&gt;&lt;span class=&quot;fx-glyph&quot; aria-hidden=&quot;true&quot;&gt;fx&lt;/span&gt;Infer&lt;/button&gt;
+&lt;button class=&quot;btn btn-send&quot; type=&quot;submit&quot; disabled&gt;Send&lt;/button&gt;&lt;/div&gt;&lt;/form&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;&lt;/main&gt;
+&lt;script&gt;const m=document.getElementById(&quot;chat-messages&quot;);m.scrollTop=m.scrollHeight;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p class="cap">The new “fx Infer” button sits between the model picker and Send. It shows no range, since the pane can't read the selection ahead of time. It's enabled whenever the chat can take a new request.</p></div><div class="frame"><div class="frame-label"><b>2</b> · Running, just started</div><iframe class="pane-frame" srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;:root {
+  --accent: #0F6CBD;
+  --accent-hover: #115EA3;
+  --accent-tint: #EFF6FC;
+  --accent-tint-stroke: #DCEAF7;
+  --accent-stroke: #C7DCF0;
+  --ink: #1B1B1B;
+  --ink-secondary: #5C5C5C;
+  --ink-tertiary: #616161;
+  --surface: #FFFFFF;
+  --surface-alt: #FAFAFA;
+  --surface-bubble: #F7F7F7;
+  --surface-hover: #F5F5F5;
+  --stroke: #E3E3E3;
+  --stroke-control: #D1D1D1;
+  --success: #0E7A0B;
+  --success-tint: #F1F8F1;
+  --success-stroke: #CFE8CF;
+  --success-ink: #0B5A0B;
+  --danger: #A4262C;
+  --danger-tint: #FFF6F6;
+  --danger-stroke: #F1D3D4;
+  --danger-tag: #FDECEC;
+  --warning: #C29200;
+  --warning-tint: #FFF9EC;
+  --warning-stroke: #F3E4C0;
+  --warning-ink: #7A5A00;
+  --disabled: #C8C6C4;
+  --font-mono: Consolas, &quot;Cascadia Mono&quot;, monospace;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.taskpane-body {
+  font-family: &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+  height: 100vh;
+  min-height: 0;
+  min-width: 0;
+}
+
+#app-body {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+/* Keep the active page in the pane&#x27;s flex layout through the page manager&#x27;s mount. */
+#app-body &gt; div {
+  display: contents;
+}
+
+.account-menu-overlay {
+  position: relative;
+}
+
+.account-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-menu-trigger:hover, .account-menu-overlay:has(:popover-open) .account-menu-trigger {
+  background: var(--surface-hover);
+}
+
+.account-menu {
+  position: fixed;
+  inset: 84px 12px auto auto;
+  margin: 0;
+  width: 196px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+}
+
+@supports (top: anchor(bottom)) {
+  .account-menu-trigger {
+    anchor-name: --menu-trigger;
+  }
+
+  .account-menu {
+    position-anchor: --menu-trigger;
+    top: calc(anchor(bottom, 80px) + 4px);
+    right: anchor(right, 12px);
+  }
+}
+
+.account-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-menu-caption {
+  padding: 6px 10px 2px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu-item:hover, .account-help-link:hover {
+  background: var(--surface-hover);
+}
+
+.account-menu-item svg {
+  flex: 0 0 auto;
+  color: #424242;
+}
+
+.account-menu-help summary {
+  gap: 4px;
+  padding-inline: 8px 6px;
+}
+
+.account-menu-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-item .account-menu-chevron {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.account-menu-help[open] .account-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.account-help-links {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 0 17px;
+  padding-left: 5px;
+  border-left: 1px solid var(--stroke);
+}
+
+.account-help-link {
+  display: grid;
+  gap: 1px;
+  padding: 5px 2px 5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 17px;
+  text-decoration: none;
+}
+
+.account-help-link:hover .account-help-destination,
+.account-help-link:focus-visible .account-help-destination {
+  text-decoration: underline;
+}
+
+.account-help-destination {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-help-destination svg {
+  flex: 0 0 auto;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: #EFEFEF;
+}
+
+.pane, .pane * {
+  box-sizing: border-box;
+}
+
+.pane [hidden], .pane[hidden] {
+  display: none;
+}
+
+.pane :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pane a {
+  color: var(--accent);
+}
+
+.pane a:hover {
+  color: var(--accent-hover);
+}
+
+.pane .account-help-link, .pane .account-help-link:hover {
+  color: var(--ink);
+}
+
+.btn {
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:hover:enabled, .btn:active:enabled {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+}
+
+.btn-secondary:hover:enabled, .btn-secondary:active:enabled {
+  background: var(--surface-hover);
+}
+
+.btn:disabled {
+  background: var(--disabled);
+  color: var(--surface);
+  cursor: default;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.auth-error {
+  color: var(--danger);
+}
+
+.signed-in-header {
+  flex: 0 0 auto;
+}
+
+.chat-mark {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+
+.signed-in-navigation, .page-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.signed-in-navigation {
+  gap: 6px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.page-tabs button {
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-current=&quot;page&quot;] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.revision-count {
+  margin-left: 3px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-menu-mount {
+  margin: 0 0 4px auto;
+}
+
+.chat-view[hidden] {
+  display: none;
+}
+
+.chat-view, .chat-window {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.provider-link-details {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid #EFEFEF;
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+}
+
+.chat-scope {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.provider-link-details.review-pending {
+  background: var(--warning-tint);
+  border-color: var(--warning-stroke);
+  color: var(--warning-ink);
+}
+
+.review-pending::before {
+  content: &quot;&quot;;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.review-pending .chat-scope {
+  font-family: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-sheet-name {
+  font-family: var(--font-mono);
+}
+
+#chat-clear {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+#chat-clear:hover:enabled, #chat-clear:active:enabled {
+  background: #F0F0F0;
+  border-color: var(--stroke);
+}
+
+.chat-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 12px;
+  overflow-y: auto;
+}
+
+.chat-messages &gt; * {
+  flex-shrink: 0;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.chat-message-source {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.chat-message-text {
+  min-width: 0;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.chat-message.system &gt; .chat-message-text {
+  align-self: flex-start;
+  max-width: 92%;
+  background: var(--surface-bubble);
+  border: 1px solid #ECECEC;
+  border-radius: 8px 8px 8px 3px;
+}
+
+.chat-message.human {
+  align-self: flex-end;
+  max-width: 86%;
+  line-height: 1.45;
+}
+
+.chat-message.human .chat-message-text {
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-tint-stroke);
+  border-radius: 8px 8px 3px 8px;
+  white-space: pre-wrap;
+}
+
+.chat-message-text p,
+.chat-message-text ul,
+.chat-message-text ol,
+.chat-message-text pre {
+  margin: 0 0 8px;
+}
+
+.chat-message-text &gt; :first-child {
+  margin-top: 0;
+}
+
+.chat-message-text &gt; :last-child {
+  margin-bottom: 0;
+}
+
+.chat-message-text ul, .chat-message-text ol {
+  padding-left: 20px;
+}
+
+.chat-message-text pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 8px;
+  background: var(--surface-alt);
+  white-space: pre;
+}
+
+.chat-message-text code, .chat-inference-card code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chat-message-text :not(pre) &gt; code, .chat-inference-card code {
+  padding: 1px 5px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.chat-message-text table {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.chat-message-text th, .chat-message-text td {
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  text-align: left;
+}
+
+.chat-message-text th {
+  background: var(--surface-alt);
+}
+
+.chat-message-text img {
+  max-width: 100%;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-working-indicator {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: chat-working-pulse 1s ease-in-out infinite;
+}
+
+@keyframes chat-working-pulse {
+  0%,
+  100% {
+    opacity: .3;
+    transform: scale(.7);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-indicator {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-confidence-bars {
+  display: flex;
+  gap: 2px;
+}
+
+.chat-confidence-bar {
+  width: 16px;
+  height: 4px;
+  background: var(--stroke);
+  border-radius: 2px;
+}
+
+.chat-confidence-bar.filled {
+  background: var(--success);
+}
+
+.chat-confidence-value {
+  color: var(--ink-secondary);
+  text-transform: capitalize;
+}
+
+.chat-inference-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.chat-inference-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-inference-card {
+  padding: 8px 9px;
+  border: 1px solid #E8E8E8;
+  border-radius: 6px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.chat-inference-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.chat-inference-card p {
+  margin: 0;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.chat-inference-references {
+  margin-top: 5px;
+  color: var(--ink-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-edit-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-edit-decision.accepted {
+  background: var(--success-tint);
+  border-color: var(--success-stroke);
+  color: var(--success-ink);
+}
+
+.chat-decision-indicator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--disabled);
+  color: var(--surface);
+  font-size: 9px;
+}
+
+.accepted .chat-decision-indicator {
+  background: var(--success);
+}
+
+.chat-restore-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-restore-line {
+  flex: 1;
+  border-top: 1px solid var(--stroke);
+}
+
+.chat-restore-caption {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+}
+
+.chat-restore-caption::before {
+  content: &quot;&quot;;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-restore-divider:has([aria-expanded=&quot;true&quot;]) .chat-restore-caption::before,
+.chat-pending-undo .chat-restore-caption::before {
+  background: var(--danger);
+}
+
+.chat-pending-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-stroke);
+  border-radius: 6px;
+}
+
+.chat-messages &gt; .revision-confirmation {
+  margin-top: 0;
+}
+
+.chat-message-restore {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-color: var(--accent-stroke);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+.chat-message-restore[aria-expanded=&quot;true&quot;], .chat-message-restore:hover:enabled, .chat-message-restore:active:enabled {
+  background: var(--accent-tint);
+}
+
+.chat-input-mount {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid #E8E8E8;
+}
+
+.chat-review-footer {
+  padding: 10px 12px;
+}
+
+.chat-diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-diff-action {
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  background: var(--surface-alt);
+}
+
+.chat-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-model-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-form textarea {
+  --chat-input-min-height: 34px;
+  box-sizing: border-box;
+  height: var(--chat-input-min-height);
+  min-height: var(--chat-input-min-height);
+  resize: none;
+  overflow-y: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 18px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.chat-form textarea::placeholder {
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.chat-form textarea:disabled {
+  border-color: var(--stroke);
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.btn-send, .btn-stop {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 14px;
+}
+
+.btn-stop {
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+
+.btn-stop:disabled {
+  background: var(--surface);
+  color: var(--ink-tertiary);
+}
+
+.chat-stop-icon {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#chat-stop-notice {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+#chat-stop-notice:empty {
+  position: absolute;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* NEW: Infer formulas button (only new style) */
+.chat-infer { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+.chat-infer:disabled { background: var(--surface); color: var(--ink-tertiary); border-color: var(--stroke); }
+/* NEW: green working row for formula inference only */
+.chat-working.inference { background: #EEF7F1; border-color: #C4E2CF; }
+.chat-working.inference .chat-working-indicator { background: #107C41; }
+.fx-glyph { font-family: &quot;Cambria Math&quot;, Cambria, Georgia, serif; font-style: italic; font-weight: 700; font-size: 13px; letter-spacing: -.02em; line-height: 1; color: #107C41; }
+.chat-infer { display: inline-flex; align-items: center; gap: 5px; }
+.chat-infer:disabled .fx-glyph { color: var(--disabled); }
+&lt;/style&gt;&lt;/head&gt;&lt;body class=&quot;taskpane-body&quot;&gt;&lt;main id=&quot;app-body&quot; class=&quot;pane&quot;&gt;
+&lt;section id=&quot;chat-page&quot; class=&quot;chat-view&quot;&gt;&lt;header class=&quot;signed-in-header&quot;&gt;&lt;div class=&quot;signed-in-navigation&quot;&gt;
+&lt;img class=&quot;chat-mark&quot; src=&quot;data:image/png;base64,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&quot; alt=&quot;&quot; width=&quot;20&quot; height=&quot;20&quot; /&gt;
+&lt;nav class=&quot;page-tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;chat-tab&quot; aria-current=&quot;page&quot;&gt;Chat&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;revisions-tab&quot;&gt;Revisions &lt;span class=&quot;revision-count&quot;&gt;0&lt;/span&gt;&lt;/button&gt;&lt;/nav&gt;
+&lt;div class=&quot;account-menu-mount&quot;&gt;&lt;div class=&quot;account-menu-overlay&quot;&gt;&lt;button class=&quot;account-menu-trigger&quot; type=&quot;button&quot;&gt;≡&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/header&gt;&lt;div id=&quot;chat-window&quot; class=&quot;chat-window&quot;&gt;
+&lt;div class=&quot;provider-link-details&quot;&gt;&lt;span class=&quot;chat-scope&quot;&gt;&lt;/span&gt;&lt;button id=&quot;chat-clear&quot; class=&quot;btn btn-secondary btn-compact&quot; type=&quot;button&quot;&gt;Clear chat&lt;/button&gt;&lt;/div&gt;
+&lt;div id=&quot;chat-messages&quot; class=&quot;chat-messages&quot;&gt;&lt;div class=&quot;chat-message human&quot;&gt;&lt;div class=&quot;chat-message-text&quot;&gt;What drives EBITDA here?&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;EBITDA is gross profit minus opex. Gross profit moves with revenue, which grows 4% a month from &lt;code&gt;B3&lt;/code&gt;.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-working inference&quot; role=&quot;status&quot;&gt;&lt;span class=&quot;chat-working-indicator&quot;&gt;&lt;/span&gt;&lt;span class=&quot;fx-glyph&quot; aria-hidden=&quot;true&quot;&gt;fx&lt;/span&gt;Inferring formulas in the selected cells...&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-input-mount&quot;&gt;&lt;form class=&quot;chat-form&quot;&gt;&lt;div id=&quot;chat-stop-notice&quot; role=&quot;status&quot;&gt;&lt;/div&gt;
+&lt;textarea rows=&quot;1&quot; placeholder=&quot;Ask about the active worksheet&quot; disabled&gt;&lt;/textarea&gt;
+&lt;div class=&quot;chat-form-actions&quot;&gt;&lt;select class=&quot;chat-model-select&quot;&gt;&lt;option&gt;GPT-5.1&lt;/option&gt;&lt;/select&gt;
+&lt;button class=&quot;btn btn-secondary chat-infer&quot; type=&quot;button&quot; title=&quot;Infer formulas in the selected cells&quot; aria-label=&quot;Infer formulas&quot; disabled&gt;&lt;span class=&quot;fx-glyph&quot; aria-hidden=&quot;true&quot;&gt;fx&lt;/span&gt;Infer&lt;/button&gt;
+&lt;button class=&quot;btn btn-send&quot; type=&quot;submit&quot; disabled&gt;Send&lt;/button&gt;&lt;/div&gt;&lt;/form&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;&lt;/main&gt;
+&lt;script&gt;const m=document.getElementById(&quot;chat-messages&quot;);m.scrollTop=m.scrollHeight;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p class="cap">The “Inferring formulas in the selected cells...” row gets a green dot, the green fx and a green background. There's no Stop, so Send stays visible but disabled, as does Infer.</p></div><div class="frame"><div class="frame-label"><b>3</b> · Running, plan and regions in</div><iframe class="pane-frame" srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;:root {
+  --accent: #0F6CBD;
+  --accent-hover: #115EA3;
+  --accent-tint: #EFF6FC;
+  --accent-tint-stroke: #DCEAF7;
+  --accent-stroke: #C7DCF0;
+  --ink: #1B1B1B;
+  --ink-secondary: #5C5C5C;
+  --ink-tertiary: #616161;
+  --surface: #FFFFFF;
+  --surface-alt: #FAFAFA;
+  --surface-bubble: #F7F7F7;
+  --surface-hover: #F5F5F5;
+  --stroke: #E3E3E3;
+  --stroke-control: #D1D1D1;
+  --success: #0E7A0B;
+  --success-tint: #F1F8F1;
+  --success-stroke: #CFE8CF;
+  --success-ink: #0B5A0B;
+  --danger: #A4262C;
+  --danger-tint: #FFF6F6;
+  --danger-stroke: #F1D3D4;
+  --danger-tag: #FDECEC;
+  --warning: #C29200;
+  --warning-tint: #FFF9EC;
+  --warning-stroke: #F3E4C0;
+  --warning-ink: #7A5A00;
+  --disabled: #C8C6C4;
+  --font-mono: Consolas, &quot;Cascadia Mono&quot;, monospace;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.taskpane-body {
+  font-family: &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+  height: 100vh;
+  min-height: 0;
+  min-width: 0;
+}
+
+#app-body {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+/* Keep the active page in the pane&#x27;s flex layout through the page manager&#x27;s mount. */
+#app-body &gt; div {
+  display: contents;
+}
+
+.account-menu-overlay {
+  position: relative;
+}
+
+.account-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-menu-trigger:hover, .account-menu-overlay:has(:popover-open) .account-menu-trigger {
+  background: var(--surface-hover);
+}
+
+.account-menu {
+  position: fixed;
+  inset: 84px 12px auto auto;
+  margin: 0;
+  width: 196px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+}
+
+@supports (top: anchor(bottom)) {
+  .account-menu-trigger {
+    anchor-name: --menu-trigger;
+  }
+
+  .account-menu {
+    position-anchor: --menu-trigger;
+    top: calc(anchor(bottom, 80px) + 4px);
+    right: anchor(right, 12px);
+  }
+}
+
+.account-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-menu-caption {
+  padding: 6px 10px 2px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu-item:hover, .account-help-link:hover {
+  background: var(--surface-hover);
+}
+
+.account-menu-item svg {
+  flex: 0 0 auto;
+  color: #424242;
+}
+
+.account-menu-help summary {
+  gap: 4px;
+  padding-inline: 8px 6px;
+}
+
+.account-menu-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-item .account-menu-chevron {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.account-menu-help[open] .account-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.account-help-links {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 0 17px;
+  padding-left: 5px;
+  border-left: 1px solid var(--stroke);
+}
+
+.account-help-link {
+  display: grid;
+  gap: 1px;
+  padding: 5px 2px 5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 17px;
+  text-decoration: none;
+}
+
+.account-help-link:hover .account-help-destination,
+.account-help-link:focus-visible .account-help-destination {
+  text-decoration: underline;
+}
+
+.account-help-destination {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-help-destination svg {
+  flex: 0 0 auto;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: #EFEFEF;
+}
+
+.pane, .pane * {
+  box-sizing: border-box;
+}
+
+.pane [hidden], .pane[hidden] {
+  display: none;
+}
+
+.pane :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pane a {
+  color: var(--accent);
+}
+
+.pane a:hover {
+  color: var(--accent-hover);
+}
+
+.pane .account-help-link, .pane .account-help-link:hover {
+  color: var(--ink);
+}
+
+.btn {
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:hover:enabled, .btn:active:enabled {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+}
+
+.btn-secondary:hover:enabled, .btn-secondary:active:enabled {
+  background: var(--surface-hover);
+}
+
+.btn:disabled {
+  background: var(--disabled);
+  color: var(--surface);
+  cursor: default;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.auth-error {
+  color: var(--danger);
+}
+
+.signed-in-header {
+  flex: 0 0 auto;
+}
+
+.chat-mark {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+
+.signed-in-navigation, .page-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.signed-in-navigation {
+  gap: 6px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.page-tabs button {
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-current=&quot;page&quot;] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.revision-count {
+  margin-left: 3px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-menu-mount {
+  margin: 0 0 4px auto;
+}
+
+.chat-view[hidden] {
+  display: none;
+}
+
+.chat-view, .chat-window {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.provider-link-details {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid #EFEFEF;
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+}
+
+.chat-scope {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.provider-link-details.review-pending {
+  background: var(--warning-tint);
+  border-color: var(--warning-stroke);
+  color: var(--warning-ink);
+}
+
+.review-pending::before {
+  content: &quot;&quot;;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.review-pending .chat-scope {
+  font-family: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-sheet-name {
+  font-family: var(--font-mono);
+}
+
+#chat-clear {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+#chat-clear:hover:enabled, #chat-clear:active:enabled {
+  background: #F0F0F0;
+  border-color: var(--stroke);
+}
+
+.chat-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 12px;
+  overflow-y: auto;
+}
+
+.chat-messages &gt; * {
+  flex-shrink: 0;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.chat-message-source {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.chat-message-text {
+  min-width: 0;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.chat-message.system &gt; .chat-message-text {
+  align-self: flex-start;
+  max-width: 92%;
+  background: var(--surface-bubble);
+  border: 1px solid #ECECEC;
+  border-radius: 8px 8px 8px 3px;
+}
+
+.chat-message.human {
+  align-self: flex-end;
+  max-width: 86%;
+  line-height: 1.45;
+}
+
+.chat-message.human .chat-message-text {
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-tint-stroke);
+  border-radius: 8px 8px 3px 8px;
+  white-space: pre-wrap;
+}
+
+.chat-message-text p,
+.chat-message-text ul,
+.chat-message-text ol,
+.chat-message-text pre {
+  margin: 0 0 8px;
+}
+
+.chat-message-text &gt; :first-child {
+  margin-top: 0;
+}
+
+.chat-message-text &gt; :last-child {
+  margin-bottom: 0;
+}
+
+.chat-message-text ul, .chat-message-text ol {
+  padding-left: 20px;
+}
+
+.chat-message-text pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 8px;
+  background: var(--surface-alt);
+  white-space: pre;
+}
+
+.chat-message-text code, .chat-inference-card code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chat-message-text :not(pre) &gt; code, .chat-inference-card code {
+  padding: 1px 5px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.chat-message-text table {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.chat-message-text th, .chat-message-text td {
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  text-align: left;
+}
+
+.chat-message-text th {
+  background: var(--surface-alt);
+}
+
+.chat-message-text img {
+  max-width: 100%;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-working-indicator {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: chat-working-pulse 1s ease-in-out infinite;
+}
+
+@keyframes chat-working-pulse {
+  0%,
+  100% {
+    opacity: .3;
+    transform: scale(.7);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-indicator {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-confidence-bars {
+  display: flex;
+  gap: 2px;
+}
+
+.chat-confidence-bar {
+  width: 16px;
+  height: 4px;
+  background: var(--stroke);
+  border-radius: 2px;
+}
+
+.chat-confidence-bar.filled {
+  background: var(--success);
+}
+
+.chat-confidence-value {
+  color: var(--ink-secondary);
+  text-transform: capitalize;
+}
+
+.chat-inference-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.chat-inference-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-inference-card {
+  padding: 8px 9px;
+  border: 1px solid #E8E8E8;
+  border-radius: 6px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.chat-inference-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.chat-inference-card p {
+  margin: 0;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.chat-inference-references {
+  margin-top: 5px;
+  color: var(--ink-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-edit-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-edit-decision.accepted {
+  background: var(--success-tint);
+  border-color: var(--success-stroke);
+  color: var(--success-ink);
+}
+
+.chat-decision-indicator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--disabled);
+  color: var(--surface);
+  font-size: 9px;
+}
+
+.accepted .chat-decision-indicator {
+  background: var(--success);
+}
+
+.chat-restore-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-restore-line {
+  flex: 1;
+  border-top: 1px solid var(--stroke);
+}
+
+.chat-restore-caption {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+}
+
+.chat-restore-caption::before {
+  content: &quot;&quot;;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-restore-divider:has([aria-expanded=&quot;true&quot;]) .chat-restore-caption::before,
+.chat-pending-undo .chat-restore-caption::before {
+  background: var(--danger);
+}
+
+.chat-pending-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-stroke);
+  border-radius: 6px;
+}
+
+.chat-messages &gt; .revision-confirmation {
+  margin-top: 0;
+}
+
+.chat-message-restore {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-color: var(--accent-stroke);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+.chat-message-restore[aria-expanded=&quot;true&quot;], .chat-message-restore:hover:enabled, .chat-message-restore:active:enabled {
+  background: var(--accent-tint);
+}
+
+.chat-input-mount {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid #E8E8E8;
+}
+
+.chat-review-footer {
+  padding: 10px 12px;
+}
+
+.chat-diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-diff-action {
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  background: var(--surface-alt);
+}
+
+.chat-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-model-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-form textarea {
+  --chat-input-min-height: 34px;
+  box-sizing: border-box;
+  height: var(--chat-input-min-height);
+  min-height: var(--chat-input-min-height);
+  resize: none;
+  overflow-y: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 18px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.chat-form textarea::placeholder {
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.chat-form textarea:disabled {
+  border-color: var(--stroke);
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.btn-send, .btn-stop {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 14px;
+}
+
+.btn-stop {
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+
+.btn-stop:disabled {
+  background: var(--surface);
+  color: var(--ink-tertiary);
+}
+
+.chat-stop-icon {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#chat-stop-notice {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+#chat-stop-notice:empty {
+  position: absolute;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* NEW: Infer formulas button (only new style) */
+.chat-infer { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+.chat-infer:disabled { background: var(--surface); color: var(--ink-tertiary); border-color: var(--stroke); }
+/* NEW: green working row for formula inference only */
+.chat-working.inference { background: #EEF7F1; border-color: #C4E2CF; }
+.chat-working.inference .chat-working-indicator { background: #107C41; }
+.fx-glyph { font-family: &quot;Cambria Math&quot;, Cambria, Georgia, serif; font-style: italic; font-weight: 700; font-size: 13px; letter-spacing: -.02em; line-height: 1; color: #107C41; }
+.chat-infer { display: inline-flex; align-items: center; gap: 5px; }
+.chat-infer:disabled .fx-glyph { color: var(--disabled); }
+&lt;/style&gt;&lt;/head&gt;&lt;body class=&quot;taskpane-body&quot;&gt;&lt;main id=&quot;app-body&quot; class=&quot;pane&quot;&gt;
+&lt;section id=&quot;chat-page&quot; class=&quot;chat-view&quot;&gt;&lt;header class=&quot;signed-in-header&quot;&gt;&lt;div class=&quot;signed-in-navigation&quot;&gt;
+&lt;img class=&quot;chat-mark&quot; src=&quot;data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAARGVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAADoAEAAwAAAAEAAQAAoAIABAAAAAEAAABAoAMABAAAAAEAAABAAAAAAEZRQrAAAAHLaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOmV4aWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vZXhpZi8xLjAvIj4KICAgICAgICAgPGV4aWY6Q29sb3JTcGFjZT4xPC9leGlmOkNvbG9yU3BhY2U+CiAgICAgICAgIDxleGlmOlBpeGVsWERpbWVuc2lvbj45NjA8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpQaXhlbFlEaW1lbnNpb24+OTYwPC9leGlmOlBpeGVsWURpbWVuc2lvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+CqXyfowAABMoSURBVHgB7VoLlFXVef7P6965837B8JphUHyAIMPDV6wxBG218QURTdslGAMkTWKWKV21re2qraba6GpsV+zylVS7KpEhAQQMYIAQoUVEEAQEBgGF4TnvuTN37uuc0+/b55x770yGq7ZNl7Gzh/Paj3///7f/194XkaEyhMAQAkMIfEYQKJ668P7qS+4r+STi6J+k86e5b3nDveVpXX8wVmRf/En4/MwAkHCdmbZljE5r5h3/DwGYa2D1H3AdW8Rxvlo8fu6wjwvCZ0IDwg0l97tG6POSTolrWaNTJWWPfVwAjI/b8dPaL9yw4Fu2oT/piuPL4oro+jSrZmrpSHP8lu7u99L5eNfyNX5a2+rrv1DQUjH22pRmPODoxi2u64i4EJyFEmm6aIYpup3abtjpJwq6Yhs6ji7rUu0Dbr91ABRM/sM/cqzCP3NM63LXhc3bAxZYg0i+VJpuAgtddMc5EUqnnonuqntc5GGglS2/dSZQVDO52RVjhzh2G1Z9vBhmsVAD1MrnCK8Zojl2TLPTLwOGf4A6rE2deiqaFd1787EaWJ39nj59kXWkNlnUufLFzmztp+Mtctm8Ojtkfd/R9bvh/j2mKJFuYNXtt8xE3zdje5fszMdtXgCq58wZ2WPKMtGlHmhvDMX1pSE3taV11apfQzLfJL/hNsOact+/upZ5j7gwB2X79s5w9NxN0abVrd9d11h5Nt3qLrnlmx2D8ZEXgKIvz56fjOgvuum0siXN07QjetpdbTqhn9Ydcnfs378sORjh/8u6kktnV8UjlTtd0xirOU6flUxdF9v70s77tixZnCqSxQiOqWQsfe/y35n/y4F85c0DXLHDSCzgaBxxbRtK5gjuF6bD+gOJUHLL+5PS2wvvvOOvK+bOnQwfnBfMgRP/b3w3zm00vrbx5bHRgyvadCf9T6Jbotn2Cgo/f+uLt6XKtCeThjNSKw7VaSFt7mBzmoNVZuocxxUXfpKiMcr4ocaFqimBdb3BNfWGtJ16KHLX7DeLbVlm2uHXOle+8kGGxm/g5etvNk7sM9O3rTJSc9KOO/obe5ZPfeaWxqXW8PAjmiv/9rD7sH5gh/yFroP9JCOFI6YbsgZjJT8AGsipAgQoPEMMiwIC79AOYgSAwo4p1zumfn0yHX808pU5vzSS9tKyLn3DyY0r2rxB/7P7wi3LL44XJL7k6s4dPVrySr3QKrBpmrD5to6eW+XEKz8yyucvi+/9cPuZd39vomYlZ9gp+ATFsgvWg0ShPx/5AXBdT2IKqWsQFgaAd9PMJl1KNQgT6NNExNDKHc2ZbYf12W1VbnPh3XPWaY7bWNFsbm3etqyv//T5vxZtXV0XD/fe7Bjul2Na3+e0iFnk2Jgn5Ui6L4EpMbGFVQ5rC+c2Ni5ZdtddXwNFpzV+7xNGcciURAqfEAHd1EINMl1+ADiAk5AGfEBdVbVECgrk0OmT4iQTAiTEQMjRqBkEgYVg4YNBydW1MbYhCzTbXdBalz4QqZv7aqgv8bPvrpq26+EBCQmHsizYsKQmXqrf4OjOnb1G9xekwCynoHYadONJf0GDyTAHVlkPmVfZF8TXz3zj+dVV4dCMmpLSuwx0OeUmuW6Kf129qCn63fID4PgmAGJUpxunTpMf3LtI3jx8UH6+c4ds2LtHDp5sljTAYSEQ/FNcYoxaIWRrWCO4En0CPNQEO6L/6eN373k7krz9Z0W2+2wQUudte/kGvcD4ap84s9yw1EBpMSfGxhMeTSIcmCDmcgAK6fOpJ9NSW1Z93U11o66bVjJKLrEqZHPbEXnuxDYJaxZHnrfkB0D3TYAoIl7YyLiKoAGzJjeoK55Myu4PjsrCZ/5ZznV1SSyRkJ7eHm5GkIsgGUFOrjSIAKQZQxFNRDMd3b1aL7Ku7o2n60D5O/dtX3JNMuL+3Aa3dgJ9EnSyZJsTs3giOPA55IFCl5hhWJsupWZE/rjuGhlXWCFhRIGgcDwXgwuvFsWnEbQHz/wABL34pGor9aZMVHBNCkIhufriS2VYWZncM3OW3Hz5dHntnR2ydtdOeefo+xKNxcQEEA6YUBrIYWQET9dV9nkVa+CqZmhhy0rF4vxUxWPaX2nUUI/KIOz4wmppKB0lU7DSm9oOy7F4u1xaPJwEfb7AGTdDPh0lPj48CDOVmZf8AKgwiL4cTYq5dsQJWQ21TGNlTEw6eWy9uh68/U5lGi9t3ihPrVkpRZYlXVEkjwQCfkNpBsc6CkkSdgMnFag1dcACzWIjrMbNGz1DJhePkKpQEfp7hRaBMKg+PG6CluDJWoV6UPFrz/wAiAECmIDC45aLq1fn0/OZ4Be1g6BMGFMrt15xpfx05zZZ8cCfy7amg7Jm51uy7dBBae3sFEsPoXN2L6ZhHqo3jEfGRMplUslImVE2RqLpuDSe2SPXldcrhxtoX+BvctyCz4z38HgF7/znL1a/Dv5HfgAQBjkBMSYG7bDvDlwVRcX9aLGdV1A4IQf2JZAlp225aOQoaMY4WXTjzXK85Zy8sGG9PLpiqSCGBENgBq6MjVTKgtqrZVxBuYQNz573dJ9SNp+EM424QeLqc+QvDIlQ7YMSd1LSnooFn94z29yvPj8AtDyuEgQywiHl+Scv/pYSZubESfL5CZfJpLp6ODxNQn5uQMEJQLZ4JsJvrl7dsOHyxcsb5JHlr6j9heoH5myMGVlQKpcW4TgP754m6VBg0sqlx8VQksMJ0sm5EnfScrKvU97rPSf7e87IsVi7dKbiYgFiFsXTABqqAbePAIDdMDnms7Gat11zrdw763flFwh/y7ZtlSdXrZDiSIG0dXVKbdUwuXp8k0yE6hcVRBR9y4BkGeSzQiRScICIFG7Kq6OVUtM8YTljti9F5ZeF/T078S+WTsrJRJcc6W2T93tbZfHBNdJrJ6XKikg9tIj+4v3eFllx5l0JAwYCyo3cYCU/AJqJucEC7mSqsrxcbp1xlbpI9ERbq+w6ekQe/Pcfy6Y978iWA/uhCZZMqR0rsxqmKdXVwXQBnCDpKHviG6XF+NzCr0w752QfFNpyGuq/Dyt7FCu7r+esnE1Gkd7bEseehJFh/ujpMJ8KqbYKMw62K4WMQlHwb5mFyK38GBpANuAJ1CgHuTeLUk8wVls9TF0/WL1cFt54k9xz/Sx5+3CTvHFgn7zyn29IEzLGaG+vzPuXp+SGSVPkmosukYtHjZEwIoEqPlNklH7Um0Xg+BIIbx1yECq9u/uktCdj8uzxbTIyDBMprpHbh09E3K+Slef2yrG+DrmirDYDaK7pKJxJlFc/NNTs6pZfA+gDAufiLVFmpFJTMo1ZbEygIUQOLy2T359+hbrYceWON+Xrz/9Qaiur5SdbNsv3lzdKeUmplCCZMrGJAXlVcHqjwuiRWJs8emSjnEl049tQq1oHle5I98n3LrpZKrHCuYXaEURSsgcUMs0BmCqXRbULkxusfAQAyPNJlnQVxewEucQQz3Es57VxBdiZwJREIlJaVCSP/cE8mLwuLd1d8u6Hx2TJll9BhffCOoMowCdSWoy7tqJeLoxUYbWLESpN2Rc9LXt7TkshszwwooDnDFgYzpi1pAG8qUZ0YOECnUcF8gOAMKjI8o6ZKISiF2iF+sIN9RodXqZwFKIBgUEYjGHjVAzHOAwawjTaxAbqx5teB036Bjg4XAnQH1dYKTMrL1R1gWQpBSi6erX+3Vtf5g4UjoVZSvDOb/qeYBTH+mTY1K/kB4COF39E2UDau3b3Lpn/9D/K1HEXymWja2U84vuoyiql/szaWHLjMb+zjAMM8gvG4owCikH2CCzBS4T47WmRNze/c0sufZoJZ01Dug7E/dOJKK5u+QB+YT80hxqkhFdMZDnJpZcfAL+nIoLVrEYCxA3Jy7DnM+3tkoTtVhQXy+m2NuxaLbXKE8fUSf3w4VJTVoGIgLQXOYLn9GgWPkE+Mx++f0IdwWYJnnwnsBSST+YKFLQl2SPNCIN7oqfkRF8XwuAq5Tg1aFYpUufagjKpMAul2e2EJpDK+Ut+ALAdDpIaRoCrLpkgzy76NpdIZYTN7W3SdOqkPLTkJTnV0S7P/WKdnO3uxJG9LcPLysWyQtgQ9cmKt7fLlLp6GV1RibyhEGGRaTBg9QyMsQ4rRYA8brnb67bj0gJhd0PIToS0x45tkjZEgz5kedSCSoS/mJ2ScsT+u0c0yIhwiQqDRf4ucX3LQYxtRqJD+LiEgyORHwD/RChgLO2HQeJZUVyirskQ7Ievvyazr7xGvnPTrdIe7ZZm5AdNZ07J+nd3y55jR+TJV5dLb7wPubzumQzO6AxmjjhTYeFJEx3gB4gCTx7dDMF7JIbsjoctdI8slxQOlwuqK6UGglJ4CvqT0+/I4VirfA6OUxWC6heaBTVJaZOqzrYFffjMD0Buz5x35YnVZN6qEZiU/xNVJcIcr8vrL5ARMIPNB/bKpr/5nqTQ58PWFmhMs6x9Z5fvG/xV4SKhkOUJiPM3FlwMQYsR9orkQO8Zea75LblzxORMkqO0B/25RU75Qgd+g3QCoTN4KM367wCAk0SuvhpKIhmKnCanoD7Q5oARqimdncODSZRAYxoATE1Zpbz4q43g1ANAxzrz0J1R4EvDJ+QQBije5JKAlkRg0JkwCDFZfBI5Y3xQ2ZYDM01ssJJfA6h/ahxuEDI4DM31xCSqTGRQ+uA+p57geMBgl0gwM4DSACipkhbVXto2cB7OlVsyw1GpVj0HDdMP2UF/rMegJT8AzAMUT8APNrvv+IcqAtRgT8CYXg0/UIZEh06L9sqSyzT3Bfx1lrav2gI0FChZgdnKKk/8fj2Vb2CLCrMQUAnKLigIMCjebjCG9DmKDVGPnUCkiKs9QzBvMC17Dyz5AVDHNJ7S6RDwUHOz/G3jy9KbSkoaCQ6TjUg4jPPATmnBIcd/4NBjJOx/NHKDMdgdHm9rUQem3DSNQgQoRC6hI3YTGK9kE3RGm2CRKBcTIIbZTqTBCXj7HV3N8PoJFRHaUdeN90PY8fVgZ7j4wGpsiWlEtjontJA1pgCGyhIUSIApsJ0BCOQHQPlgj4KNbO62mV+UZxbdL9G+mHTjvK8j1iNt0R75k5eel3GI/eOH1cgpPzR2os9ZAHO2rV1ueeIRHFiaUohdYSXOD/vicTHUXsATmbkF9/ZNPS3yOKJAD1aTOz14EOmDoN2phCw5s1tKIFiREZIyhL4RoRLUxyVqJGXeqOk4OguptggOUgrNkKw7d1BeOPGmFPBUGKrFa7DyEQBANQNNpfrBkJjcVGGVeY3zKVbCFG6cMk3uRxjMLev37JJvvPC0vLr4LyUJjWlFjtDSHZWt2Da/gQt25XfH6mGeQqMQO7sxUm4WSDHCXCmeh7HKr0D4xy+6SYW+XPpLUX8I5wE8JM0U8os1o1fJLWC9f4XfGHCQ27f/O4fxUkB4Khs4KTbQATqI6wxzLF7iBJ+BGXkibOCqh2ZEQjjc9MuIigp5GrkDUjtVQ6rM8sYUlsqsqvFBN/U8i9SWc/AI3NNjT0LW0Uw4jiXLE7lCX/AcSKzYz1qb6h/cArMLvvs//URI6Q8JYtJBC6o9NtiafVPjAI4NFWd9kFUmktgLsJs/O/0L/YkX8tAEwQKB2E2pMJ7ZkjPH+Vkiwx4I7H4eAPJrAH8c5ey+4IEHzvX0ZIrMe7svdqVUHoMKsIAJsBLEZY8eOfe5woMjBvNTnnzZKB7wgO5KuEB+b3GCL88EgtyEfc9X8gOgTiy8ZeIEbTjbf6/5uLIvqrcFf0CfkEDuH0Wq24kTY7JAtbfg5FLwzEAmo6YBkBba2VHLJKI8fAUEHm4eiIFq+5xT3XlwwnNDHoLwlCqO6MA5OrBXSCN1pjl4PURasY8YCNZgIOQHwF8ZagG3w2t27ZB1u3dCJuzQGN8hiIFzgB5EhEPNJ+RHr69XOT6TEIITh184g6hww989BB8QQp2ldoadPT1qnMKXXAEn/rDShPO+v39/g9reMsXlr808HmtP9MpfNa1V+FBIAkAgGC1SOC984L2VSja2qVGqjyshPzdRqzKY9KjLD0BAgBS4QDDSxID/lsZFo/ozLHbi/C+zjGCCa0yAdjQdwjuKqsMT/U0Akqvy+L8MaiW3dx5X7dQkah2fpH883unLgTpqD8n7hSfCngl4FstqjvH+vE453f1R3iM/ALkHgvydFP+CaOKJlyVOBkxyFhR08Id453+sZztBCC6c1LHaYbpI2mindgWC5zKtaPvklfD+e8AHx5BswILfzHXzipbzM1RQh2deAPAfjo4oO4U6U3r1W7FPMZiAtDLOjR8suX3YMUBCtbERF8zHTabV/x5Ja+5JEwmMhd8YSM1bTeKEfhjPlRxY/CkyLUEPL9LkjOB48J+yowcG0uB3XgB616zeVDznjq+4evgKeBjIGcQSPPnq+Ue8BNPjlbGMxzCqa+472lhUG9oNN6nr1kv8PTjaXr6mRNq/DUYvCH4lJUXac84kahYvYR44PzigzJjb271Ai1QI5zxoS6U/7GtLvABiQ2UIgSEEhhAYQmAIgSEEhhAYQmAIAR+B/wIzFg6BtxVPdwAAAABJRU5ErkJggg==&quot; alt=&quot;&quot; width=&quot;20&quot; height=&quot;20&quot; /&gt;
+&lt;nav class=&quot;page-tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;chat-tab&quot; aria-current=&quot;page&quot;&gt;Chat&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;revisions-tab&quot;&gt;Revisions &lt;span class=&quot;revision-count&quot;&gt;0&lt;/span&gt;&lt;/button&gt;&lt;/nav&gt;
+&lt;div class=&quot;account-menu-mount&quot;&gt;&lt;div class=&quot;account-menu-overlay&quot;&gt;&lt;button class=&quot;account-menu-trigger&quot; type=&quot;button&quot;&gt;≡&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/header&gt;&lt;div id=&quot;chat-window&quot; class=&quot;chat-window&quot;&gt;
+&lt;div class=&quot;provider-link-details&quot;&gt;&lt;span class=&quot;chat-scope&quot;&gt;&lt;/span&gt;&lt;button id=&quot;chat-clear&quot; class=&quot;btn btn-secondary btn-compact&quot; type=&quot;button&quot;&gt;Clear chat&lt;/button&gt;&lt;/div&gt;
+&lt;div id=&quot;chat-messages&quot; class=&quot;chat-messages&quot;&gt;&lt;div class=&quot;chat-message human&quot;&gt;&lt;div class=&quot;chat-message-text&quot;&gt;What drives EBITDA here?&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;EBITDA is gross profit minus opex. Gross profit moves with revenue, which grows 4% a month from &lt;code&gt;B3&lt;/code&gt;.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system chat-formula-inference&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;
+&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;&lt;strong&gt;Formula inference: &lt;/strong&gt;Required&lt;/p&gt;&lt;p&gt;Rows 4 to 8 hold typed values that follow from revenue in row 3.&lt;/p&gt;
+&lt;div class=&quot;chat-confidence&quot;&gt;&lt;strong&gt;Confidence&lt;/strong&gt;&lt;span class=&quot;chat-confidence-bars&quot;&gt;&lt;span class=&quot;chat-confidence-bar filled&quot;&gt;&lt;/span&gt;&lt;span class=&quot;chat-confidence-bar filled&quot;&gt;&lt;/span&gt;&lt;span class=&quot;chat-confidence-bar filled&quot;&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&quot;chat-confidence-value&quot;&gt;high&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;h3 class=&quot;chat-inference-title&quot;&gt;Inference plan&lt;/h3&gt;&lt;div class=&quot;chat-inference-cards&quot;&gt;
+&lt;div class=&quot;chat-inference-card&quot;&gt;&lt;div class=&quot;chat-inference-card-heading&quot;&gt;&lt;code&gt;C3:G3&lt;/code&gt;&lt;span&gt;Row series&lt;/span&gt;&lt;/div&gt;&lt;p&gt;Each month grows the previous month by the growth rate in row 2.&lt;/p&gt;&lt;div class=&quot;chat-inference-references&quot;&gt;sources B3:F3, C2:G2 · evidence C3, D3&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-inference-card&quot;&gt;&lt;div class=&quot;chat-inference-card-heading&quot;&gt;&lt;code&gt;B4:G8&lt;/code&gt;&lt;span&gt;Row calculations&lt;/span&gt;&lt;/div&gt;&lt;p&gt;COGS, gross profit, GM % and EBITDA are computed from revenue and opex.&lt;/p&gt;&lt;div class=&quot;chat-inference-references&quot;&gt;sources B3:G3, B7:G7 · evidence B4, B5, B8&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;&lt;strong&gt;Formula inference complete: &lt;code&gt;C3:G3&lt;/code&gt;&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Generated 5 formula edits.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-working inference&quot; role=&quot;status&quot;&gt;&lt;span class=&quot;chat-working-indicator&quot;&gt;&lt;/span&gt;&lt;span class=&quot;fx-glyph&quot; aria-hidden=&quot;true&quot;&gt;fx&lt;/span&gt;Inferring formulas in the selected cells...&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-input-mount&quot;&gt;&lt;form class=&quot;chat-form&quot;&gt;&lt;div id=&quot;chat-stop-notice&quot; role=&quot;status&quot;&gt;&lt;/div&gt;
+&lt;textarea rows=&quot;1&quot; placeholder=&quot;Ask about the active worksheet&quot; disabled&gt;&lt;/textarea&gt;
+&lt;div class=&quot;chat-form-actions&quot;&gt;&lt;select class=&quot;chat-model-select&quot;&gt;&lt;option&gt;GPT-5.1&lt;/option&gt;&lt;/select&gt;
+&lt;button class=&quot;btn btn-secondary chat-infer&quot; type=&quot;button&quot; title=&quot;Infer formulas in the selected cells&quot; aria-label=&quot;Infer formulas&quot; disabled&gt;&lt;span class=&quot;fx-glyph&quot; aria-hidden=&quot;true&quot;&gt;fx&lt;/span&gt;Infer&lt;/button&gt;
+&lt;button class=&quot;btn btn-send&quot; type=&quot;submit&quot; disabled&gt;Send&lt;/button&gt;&lt;/div&gt;&lt;/form&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;&lt;/main&gt;
+&lt;script&gt;const m=document.getElementById(&quot;chat-messages&quot;);m.scrollTop=m.scrollHeight;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p class="cap">The plan card and region messages are the app's existing renderers, unchanged. Only the working row is green.</p></div><div class="frame"><div class="frame-label"><b>4</b> · Review</div><iframe class="pane-frame" srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;:root {
+  --accent: #0F6CBD;
+  --accent-hover: #115EA3;
+  --accent-tint: #EFF6FC;
+  --accent-tint-stroke: #DCEAF7;
+  --accent-stroke: #C7DCF0;
+  --ink: #1B1B1B;
+  --ink-secondary: #5C5C5C;
+  --ink-tertiary: #616161;
+  --surface: #FFFFFF;
+  --surface-alt: #FAFAFA;
+  --surface-bubble: #F7F7F7;
+  --surface-hover: #F5F5F5;
+  --stroke: #E3E3E3;
+  --stroke-control: #D1D1D1;
+  --success: #0E7A0B;
+  --success-tint: #F1F8F1;
+  --success-stroke: #CFE8CF;
+  --success-ink: #0B5A0B;
+  --danger: #A4262C;
+  --danger-tint: #FFF6F6;
+  --danger-stroke: #F1D3D4;
+  --danger-tag: #FDECEC;
+  --warning: #C29200;
+  --warning-tint: #FFF9EC;
+  --warning-stroke: #F3E4C0;
+  --warning-ink: #7A5A00;
+  --disabled: #C8C6C4;
+  --font-mono: Consolas, &quot;Cascadia Mono&quot;, monospace;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.taskpane-body {
+  font-family: &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+  height: 100vh;
+  min-height: 0;
+  min-width: 0;
+}
+
+#app-body {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+/* Keep the active page in the pane&#x27;s flex layout through the page manager&#x27;s mount. */
+#app-body &gt; div {
+  display: contents;
+}
+
+.account-menu-overlay {
+  position: relative;
+}
+
+.account-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-menu-trigger:hover, .account-menu-overlay:has(:popover-open) .account-menu-trigger {
+  background: var(--surface-hover);
+}
+
+.account-menu {
+  position: fixed;
+  inset: 84px 12px auto auto;
+  margin: 0;
+  width: 196px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+}
+
+@supports (top: anchor(bottom)) {
+  .account-menu-trigger {
+    anchor-name: --menu-trigger;
+  }
+
+  .account-menu {
+    position-anchor: --menu-trigger;
+    top: calc(anchor(bottom, 80px) + 4px);
+    right: anchor(right, 12px);
+  }
+}
+
+.account-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-menu-caption {
+  padding: 6px 10px 2px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu-item:hover, .account-help-link:hover {
+  background: var(--surface-hover);
+}
+
+.account-menu-item svg {
+  flex: 0 0 auto;
+  color: #424242;
+}
+
+.account-menu-help summary {
+  gap: 4px;
+  padding-inline: 8px 6px;
+}
+
+.account-menu-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-item .account-menu-chevron {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.account-menu-help[open] .account-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.account-help-links {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 0 17px;
+  padding-left: 5px;
+  border-left: 1px solid var(--stroke);
+}
+
+.account-help-link {
+  display: grid;
+  gap: 1px;
+  padding: 5px 2px 5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 17px;
+  text-decoration: none;
+}
+
+.account-help-link:hover .account-help-destination,
+.account-help-link:focus-visible .account-help-destination {
+  text-decoration: underline;
+}
+
+.account-help-destination {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-help-destination svg {
+  flex: 0 0 auto;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: #EFEFEF;
+}
+
+.pane, .pane * {
+  box-sizing: border-box;
+}
+
+.pane [hidden], .pane[hidden] {
+  display: none;
+}
+
+.pane :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pane a {
+  color: var(--accent);
+}
+
+.pane a:hover {
+  color: var(--accent-hover);
+}
+
+.pane .account-help-link, .pane .account-help-link:hover {
+  color: var(--ink);
+}
+
+.btn {
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:hover:enabled, .btn:active:enabled {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+}
+
+.btn-secondary:hover:enabled, .btn-secondary:active:enabled {
+  background: var(--surface-hover);
+}
+
+.btn:disabled {
+  background: var(--disabled);
+  color: var(--surface);
+  cursor: default;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.auth-error {
+  color: var(--danger);
+}
+
+.signed-in-header {
+  flex: 0 0 auto;
+}
+
+.chat-mark {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+
+.signed-in-navigation, .page-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.signed-in-navigation {
+  gap: 6px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.page-tabs button {
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-current=&quot;page&quot;] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.revision-count {
+  margin-left: 3px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-menu-mount {
+  margin: 0 0 4px auto;
+}
+
+.chat-view[hidden] {
+  display: none;
+}
+
+.chat-view, .chat-window {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.provider-link-details {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid #EFEFEF;
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+}
+
+.chat-scope {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.provider-link-details.review-pending {
+  background: var(--warning-tint);
+  border-color: var(--warning-stroke);
+  color: var(--warning-ink);
+}
+
+.review-pending::before {
+  content: &quot;&quot;;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.review-pending .chat-scope {
+  font-family: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-sheet-name {
+  font-family: var(--font-mono);
+}
+
+#chat-clear {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+#chat-clear:hover:enabled, #chat-clear:active:enabled {
+  background: #F0F0F0;
+  border-color: var(--stroke);
+}
+
+.chat-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 12px;
+  overflow-y: auto;
+}
+
+.chat-messages &gt; * {
+  flex-shrink: 0;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.chat-message-source {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.chat-message-text {
+  min-width: 0;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.chat-message.system &gt; .chat-message-text {
+  align-self: flex-start;
+  max-width: 92%;
+  background: var(--surface-bubble);
+  border: 1px solid #ECECEC;
+  border-radius: 8px 8px 8px 3px;
+}
+
+.chat-message.human {
+  align-self: flex-end;
+  max-width: 86%;
+  line-height: 1.45;
+}
+
+.chat-message.human .chat-message-text {
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-tint-stroke);
+  border-radius: 8px 8px 3px 8px;
+  white-space: pre-wrap;
+}
+
+.chat-message-text p,
+.chat-message-text ul,
+.chat-message-text ol,
+.chat-message-text pre {
+  margin: 0 0 8px;
+}
+
+.chat-message-text &gt; :first-child {
+  margin-top: 0;
+}
+
+.chat-message-text &gt; :last-child {
+  margin-bottom: 0;
+}
+
+.chat-message-text ul, .chat-message-text ol {
+  padding-left: 20px;
+}
+
+.chat-message-text pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 8px;
+  background: var(--surface-alt);
+  white-space: pre;
+}
+
+.chat-message-text code, .chat-inference-card code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chat-message-text :not(pre) &gt; code, .chat-inference-card code {
+  padding: 1px 5px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.chat-message-text table {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.chat-message-text th, .chat-message-text td {
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  text-align: left;
+}
+
+.chat-message-text th {
+  background: var(--surface-alt);
+}
+
+.chat-message-text img {
+  max-width: 100%;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-working-indicator {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: chat-working-pulse 1s ease-in-out infinite;
+}
+
+@keyframes chat-working-pulse {
+  0%,
+  100% {
+    opacity: .3;
+    transform: scale(.7);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-indicator {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-confidence-bars {
+  display: flex;
+  gap: 2px;
+}
+
+.chat-confidence-bar {
+  width: 16px;
+  height: 4px;
+  background: var(--stroke);
+  border-radius: 2px;
+}
+
+.chat-confidence-bar.filled {
+  background: var(--success);
+}
+
+.chat-confidence-value {
+  color: var(--ink-secondary);
+  text-transform: capitalize;
+}
+
+.chat-inference-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.chat-inference-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-inference-card {
+  padding: 8px 9px;
+  border: 1px solid #E8E8E8;
+  border-radius: 6px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.chat-inference-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.chat-inference-card p {
+  margin: 0;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.chat-inference-references {
+  margin-top: 5px;
+  color: var(--ink-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-edit-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-edit-decision.accepted {
+  background: var(--success-tint);
+  border-color: var(--success-stroke);
+  color: var(--success-ink);
+}
+
+.chat-decision-indicator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--disabled);
+  color: var(--surface);
+  font-size: 9px;
+}
+
+.accepted .chat-decision-indicator {
+  background: var(--success);
+}
+
+.chat-restore-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-restore-line {
+  flex: 1;
+  border-top: 1px solid var(--stroke);
+}
+
+.chat-restore-caption {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+}
+
+.chat-restore-caption::before {
+  content: &quot;&quot;;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-restore-divider:has([aria-expanded=&quot;true&quot;]) .chat-restore-caption::before,
+.chat-pending-undo .chat-restore-caption::before {
+  background: var(--danger);
+}
+
+.chat-pending-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-stroke);
+  border-radius: 6px;
+}
+
+.chat-messages &gt; .revision-confirmation {
+  margin-top: 0;
+}
+
+.chat-message-restore {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-color: var(--accent-stroke);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+.chat-message-restore[aria-expanded=&quot;true&quot;], .chat-message-restore:hover:enabled, .chat-message-restore:active:enabled {
+  background: var(--accent-tint);
+}
+
+.chat-input-mount {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid #E8E8E8;
+}
+
+.chat-review-footer {
+  padding: 10px 12px;
+}
+
+.chat-diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-diff-action {
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  background: var(--surface-alt);
+}
+
+.chat-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-model-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-form textarea {
+  --chat-input-min-height: 34px;
+  box-sizing: border-box;
+  height: var(--chat-input-min-height);
+  min-height: var(--chat-input-min-height);
+  resize: none;
+  overflow-y: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 18px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.chat-form textarea::placeholder {
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.chat-form textarea:disabled {
+  border-color: var(--stroke);
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.btn-send, .btn-stop {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 14px;
+}
+
+.btn-stop {
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+
+.btn-stop:disabled {
+  background: var(--surface);
+  color: var(--ink-tertiary);
+}
+
+.chat-stop-icon {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#chat-stop-notice {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+#chat-stop-notice:empty {
+  position: absolute;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* NEW: Infer formulas button (only new style) */
+.chat-infer { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+.chat-infer:disabled { background: var(--surface); color: var(--ink-tertiary); border-color: var(--stroke); }
+/* NEW: green working row for formula inference only */
+.chat-working.inference { background: #EEF7F1; border-color: #C4E2CF; }
+.chat-working.inference .chat-working-indicator { background: #107C41; }
+.fx-glyph { font-family: &quot;Cambria Math&quot;, Cambria, Georgia, serif; font-style: italic; font-weight: 700; font-size: 13px; letter-spacing: -.02em; line-height: 1; color: #107C41; }
+.chat-infer { display: inline-flex; align-items: center; gap: 5px; }
+.chat-infer:disabled .fx-glyph { color: var(--disabled); }
+&lt;/style&gt;&lt;/head&gt;&lt;body class=&quot;taskpane-body&quot;&gt;&lt;main id=&quot;app-body&quot; class=&quot;pane&quot;&gt;
+&lt;section id=&quot;chat-page&quot; class=&quot;chat-view&quot;&gt;&lt;header class=&quot;signed-in-header&quot;&gt;&lt;div class=&quot;signed-in-navigation&quot;&gt;
+&lt;img class=&quot;chat-mark&quot; src=&quot;data:image/png;base64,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&quot; alt=&quot;&quot; width=&quot;20&quot; height=&quot;20&quot; /&gt;
+&lt;nav class=&quot;page-tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;chat-tab&quot; aria-current=&quot;page&quot;&gt;Chat&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;revisions-tab&quot;&gt;Revisions &lt;span class=&quot;revision-count&quot;&gt;0&lt;/span&gt;&lt;/button&gt;&lt;/nav&gt;
+&lt;div class=&quot;account-menu-mount&quot;&gt;&lt;div class=&quot;account-menu-overlay&quot;&gt;&lt;button class=&quot;account-menu-trigger&quot; type=&quot;button&quot;&gt;≡&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/header&gt;&lt;div id=&quot;chat-window&quot; class=&quot;chat-window&quot;&gt;
+&lt;div class=&quot;provider-link-details review-pending&quot;&gt;&lt;span class=&quot;chat-scope&quot;&gt;Changes staged on &lt;span class=&quot;chat-sheet-name&quot;&gt;Diff 1&lt;/span&gt; — original untouched&lt;/span&gt;&lt;button id=&quot;chat-clear&quot; class=&quot;btn btn-secondary btn-compact&quot; type=&quot;button&quot;&gt;Clear chat&lt;/button&gt;&lt;/div&gt;
+&lt;div id=&quot;chat-messages&quot; class=&quot;chat-messages&quot;&gt;&lt;div class=&quot;chat-message human&quot;&gt;&lt;div class=&quot;chat-message-text&quot;&gt;What drives EBITDA here?&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;EBITDA is gross profit minus opex. Gross profit moves with revenue, which grows 4% a month from &lt;code&gt;B3&lt;/code&gt;.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system chat-formula-inference&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;
+&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;&lt;strong&gt;Formula inference: &lt;/strong&gt;Required&lt;/p&gt;&lt;p&gt;Rows 4 to 8 hold typed values that follow from revenue in row 3.&lt;/p&gt;
+&lt;div class=&quot;chat-confidence&quot;&gt;&lt;strong&gt;Confidence&lt;/strong&gt;&lt;span class=&quot;chat-confidence-bars&quot;&gt;&lt;span class=&quot;chat-confidence-bar filled&quot;&gt;&lt;/span&gt;&lt;span class=&quot;chat-confidence-bar filled&quot;&gt;&lt;/span&gt;&lt;span class=&quot;chat-confidence-bar filled&quot;&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class=&quot;chat-confidence-value&quot;&gt;high&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;h3 class=&quot;chat-inference-title&quot;&gt;Inference plan&lt;/h3&gt;&lt;div class=&quot;chat-inference-cards&quot;&gt;
+&lt;div class=&quot;chat-inference-card&quot;&gt;&lt;div class=&quot;chat-inference-card-heading&quot;&gt;&lt;code&gt;C3:G3&lt;/code&gt;&lt;span&gt;Row series&lt;/span&gt;&lt;/div&gt;&lt;p&gt;Each month grows the previous month by the growth rate in row 2.&lt;/p&gt;&lt;div class=&quot;chat-inference-references&quot;&gt;sources B3:F3, C2:G2 · evidence C3, D3&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-inference-card&quot;&gt;&lt;div class=&quot;chat-inference-card-heading&quot;&gt;&lt;code&gt;B4:G8&lt;/code&gt;&lt;span&gt;Row calculations&lt;/span&gt;&lt;/div&gt;&lt;p&gt;COGS, gross profit, GM % and EBITDA are computed from revenue and opex.&lt;/p&gt;&lt;div class=&quot;chat-inference-references&quot;&gt;sources B3:G3, B7:G7 · evidence B4, B5, B8&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;&lt;strong&gt;Formula inference complete: &lt;code&gt;C3:G3&lt;/code&gt;&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Generated 5 formula edits.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;&lt;strong&gt;Formula inference complete: &lt;code&gt;B4:G8&lt;/code&gt;&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Generated 24 formula edits.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;Please review the highlighted inferred formulas.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-input-mount&quot;&gt;&lt;div class=&quot;chat-review-footer&quot;&gt;&lt;div class=&quot;chat-diff-actions&quot;&gt;&lt;button class=&quot;btn chat-diff-action&quot; type=&quot;button&quot;&gt;Accept&lt;/button&gt;&lt;button class=&quot;btn btn-secondary chat-diff-action&quot; type=&quot;button&quot;&gt;Reject&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;&lt;/main&gt;
+&lt;script&gt;const m=document.getElementById(&quot;chat-messages&quot;);m.scrollTop=m.scrollHeight;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p class="cap">The existing review state: review warning strip and Accept / Reject. Nothing new here.</p></div><div class="frame"><div class="frame-label"><b>5</b> · Nothing inferred</div><iframe class="pane-frame" srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;:root {
+  --accent: #0F6CBD;
+  --accent-hover: #115EA3;
+  --accent-tint: #EFF6FC;
+  --accent-tint-stroke: #DCEAF7;
+  --accent-stroke: #C7DCF0;
+  --ink: #1B1B1B;
+  --ink-secondary: #5C5C5C;
+  --ink-tertiary: #616161;
+  --surface: #FFFFFF;
+  --surface-alt: #FAFAFA;
+  --surface-bubble: #F7F7F7;
+  --surface-hover: #F5F5F5;
+  --stroke: #E3E3E3;
+  --stroke-control: #D1D1D1;
+  --success: #0E7A0B;
+  --success-tint: #F1F8F1;
+  --success-stroke: #CFE8CF;
+  --success-ink: #0B5A0B;
+  --danger: #A4262C;
+  --danger-tint: #FFF6F6;
+  --danger-stroke: #F1D3D4;
+  --danger-tag: #FDECEC;
+  --warning: #C29200;
+  --warning-tint: #FFF9EC;
+  --warning-stroke: #F3E4C0;
+  --warning-ink: #7A5A00;
+  --disabled: #C8C6C4;
+  --font-mono: Consolas, &quot;Cascadia Mono&quot;, monospace;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.taskpane-body {
+  font-family: &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+  height: 100vh;
+  min-height: 0;
+  min-width: 0;
+}
+
+#app-body {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+/* Keep the active page in the pane&#x27;s flex layout through the page manager&#x27;s mount. */
+#app-body &gt; div {
+  display: contents;
+}
+
+.account-menu-overlay {
+  position: relative;
+}
+
+.account-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-menu-trigger:hover, .account-menu-overlay:has(:popover-open) .account-menu-trigger {
+  background: var(--surface-hover);
+}
+
+.account-menu {
+  position: fixed;
+  inset: 84px 12px auto auto;
+  margin: 0;
+  width: 196px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+}
+
+@supports (top: anchor(bottom)) {
+  .account-menu-trigger {
+    anchor-name: --menu-trigger;
+  }
+
+  .account-menu {
+    position-anchor: --menu-trigger;
+    top: calc(anchor(bottom, 80px) + 4px);
+    right: anchor(right, 12px);
+  }
+}
+
+.account-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-menu-caption {
+  padding: 6px 10px 2px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu-item:hover, .account-help-link:hover {
+  background: var(--surface-hover);
+}
+
+.account-menu-item svg {
+  flex: 0 0 auto;
+  color: #424242;
+}
+
+.account-menu-help summary {
+  gap: 4px;
+  padding-inline: 8px 6px;
+}
+
+.account-menu-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-item .account-menu-chevron {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+}
+
+.account-menu-help[open] .account-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.account-help-links {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 0 17px;
+  padding-left: 5px;
+  border-left: 1px solid var(--stroke);
+}
+
+.account-help-link {
+  display: grid;
+  gap: 1px;
+  padding: 5px 2px 5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 17px;
+  text-decoration: none;
+}
+
+.account-help-link:hover .account-help-destination,
+.account-help-link:focus-visible .account-help-destination {
+  text-decoration: underline;
+}
+
+.account-help-destination {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.account-help-destination svg {
+  flex: 0 0 auto;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: #EFEFEF;
+}
+
+.pane, .pane * {
+  box-sizing: border-box;
+}
+
+.pane [hidden], .pane[hidden] {
+  display: none;
+}
+
+.pane :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pane a {
+  color: var(--accent);
+}
+
+.pane a:hover {
+  color: var(--accent-hover);
+}
+
+.pane .account-help-link, .pane .account-help-link:hover {
+  color: var(--ink);
+}
+
+.btn {
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:hover:enabled, .btn:active:enabled {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+}
+
+.btn-secondary:hover:enabled, .btn-secondary:active:enabled {
+  background: var(--surface-hover);
+}
+
+.btn:disabled {
+  background: var(--disabled);
+  color: var(--surface);
+  cursor: default;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.auth-error {
+  color: var(--danger);
+}
+
+.signed-in-header {
+  flex: 0 0 auto;
+}
+
+.chat-mark {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+
+.signed-in-navigation, .page-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.signed-in-navigation {
+  gap: 6px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.page-tabs button {
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-current=&quot;page&quot;] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.revision-count {
+  margin-left: 3px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-menu-mount {
+  margin: 0 0 4px auto;
+}
+
+.chat-view[hidden] {
+  display: none;
+}
+
+.chat-view, .chat-window {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.provider-link-details {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid #EFEFEF;
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+}
+
+.chat-scope {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.provider-link-details.review-pending {
+  background: var(--warning-tint);
+  border-color: var(--warning-stroke);
+  color: var(--warning-ink);
+}
+
+.review-pending::before {
+  content: &quot;&quot;;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.review-pending .chat-scope {
+  font-family: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-sheet-name {
+  font-family: var(--font-mono);
+}
+
+#chat-clear {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+#chat-clear:hover:enabled, #chat-clear:active:enabled {
+  background: #F0F0F0;
+  border-color: var(--stroke);
+}
+
+.chat-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 12px;
+  overflow-y: auto;
+}
+
+.chat-messages &gt; * {
+  flex-shrink: 0;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.chat-message-source {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.chat-message-text {
+  min-width: 0;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.chat-message.system &gt; .chat-message-text {
+  align-self: flex-start;
+  max-width: 92%;
+  background: var(--surface-bubble);
+  border: 1px solid #ECECEC;
+  border-radius: 8px 8px 8px 3px;
+}
+
+.chat-message.human {
+  align-self: flex-end;
+  max-width: 86%;
+  line-height: 1.45;
+}
+
+.chat-message.human .chat-message-text {
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-tint-stroke);
+  border-radius: 8px 8px 3px 8px;
+  white-space: pre-wrap;
+}
+
+.chat-message-text p,
+.chat-message-text ul,
+.chat-message-text ol,
+.chat-message-text pre {
+  margin: 0 0 8px;
+}
+
+.chat-message-text &gt; :first-child {
+  margin-top: 0;
+}
+
+.chat-message-text &gt; :last-child {
+  margin-bottom: 0;
+}
+
+.chat-message-text ul, .chat-message-text ol {
+  padding-left: 20px;
+}
+
+.chat-message-text pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 8px;
+  background: var(--surface-alt);
+  white-space: pre;
+}
+
+.chat-message-text code, .chat-inference-card code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chat-message-text :not(pre) &gt; code, .chat-inference-card code {
+  padding: 1px 5px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.chat-message-text table {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.chat-message-text th, .chat-message-text td {
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  text-align: left;
+}
+
+.chat-message-text th {
+  background: var(--surface-alt);
+}
+
+.chat-message-text img {
+  max-width: 100%;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-working-indicator {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: chat-working-pulse 1s ease-in-out infinite;
+}
+
+@keyframes chat-working-pulse {
+  0%,
+  100% {
+    opacity: .3;
+    transform: scale(.7);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-indicator {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-confidence-bars {
+  display: flex;
+  gap: 2px;
+}
+
+.chat-confidence-bar {
+  width: 16px;
+  height: 4px;
+  background: var(--stroke);
+  border-radius: 2px;
+}
+
+.chat-confidence-bar.filled {
+  background: var(--success);
+}
+
+.chat-confidence-value {
+  color: var(--ink-secondary);
+  text-transform: capitalize;
+}
+
+.chat-inference-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.chat-inference-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-inference-card {
+  padding: 8px 9px;
+  border: 1px solid #E8E8E8;
+  border-radius: 6px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.chat-inference-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.chat-inference-card p {
+  margin: 0;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.chat-inference-references {
+  margin-top: 5px;
+  color: var(--ink-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-edit-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-edit-decision.accepted {
+  background: var(--success-tint);
+  border-color: var(--success-stroke);
+  color: var(--success-ink);
+}
+
+.chat-decision-indicator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--disabled);
+  color: var(--surface);
+  font-size: 9px;
+}
+
+.accepted .chat-decision-indicator {
+  background: var(--success);
+}
+
+.chat-restore-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-restore-line {
+  flex: 1;
+  border-top: 1px solid var(--stroke);
+}
+
+.chat-restore-caption {
+  color: var(--ink-tertiary);
+  font-size: 11px;
+}
+
+.chat-restore-caption::before {
+  content: &quot;&quot;;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-restore-divider:has([aria-expanded=&quot;true&quot;]) .chat-restore-caption::before,
+.chat-pending-undo .chat-restore-caption::before {
+  background: var(--danger);
+}
+
+.chat-pending-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-stroke);
+  border-radius: 6px;
+}
+
+.chat-messages &gt; .revision-confirmation {
+  margin-top: 0;
+}
+
+.chat-message-restore {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-color: var(--accent-stroke);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+.chat-message-restore[aria-expanded=&quot;true&quot;], .chat-message-restore:hover:enabled, .chat-message-restore:active:enabled {
+  background: var(--accent-tint);
+}
+
+.chat-input-mount {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid #E8E8E8;
+}
+
+.chat-review-footer {
+  padding: 10px 12px;
+}
+
+.chat-diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-diff-action {
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  background: var(--surface-alt);
+}
+
+.chat-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-model-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-form textarea {
+  --chat-input-min-height: 34px;
+  box-sizing: border-box;
+  height: var(--chat-input-min-height);
+  min-height: var(--chat-input-min-height);
+  resize: none;
+  overflow-y: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 18px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--stroke-control);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.chat-form textarea::placeholder {
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.chat-form textarea:disabled {
+  border-color: var(--stroke);
+  color: var(--ink-tertiary);
+  opacity: 1;
+}
+
+.btn-send, .btn-stop {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 14px;
+}
+
+.btn-stop {
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+
+.btn-stop:disabled {
+  background: var(--surface);
+  color: var(--ink-tertiary);
+}
+
+.chat-stop-icon {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#chat-stop-notice {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+#chat-stop-notice:empty {
+  position: absolute;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* NEW: Infer formulas button (only new style) */
+.chat-infer { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+.chat-infer:disabled { background: var(--surface); color: var(--ink-tertiary); border-color: var(--stroke); }
+/* NEW: green working row for formula inference only */
+.chat-working.inference { background: #EEF7F1; border-color: #C4E2CF; }
+.chat-working.inference .chat-working-indicator { background: #107C41; }
+.fx-glyph { font-family: &quot;Cambria Math&quot;, Cambria, Georgia, serif; font-style: italic; font-weight: 700; font-size: 13px; letter-spacing: -.02em; line-height: 1; color: #107C41; }
+.chat-infer { display: inline-flex; align-items: center; gap: 5px; }
+.chat-infer:disabled .fx-glyph { color: var(--disabled); }
+&lt;/style&gt;&lt;/head&gt;&lt;body class=&quot;taskpane-body&quot;&gt;&lt;main id=&quot;app-body&quot; class=&quot;pane&quot;&gt;
+&lt;section id=&quot;chat-page&quot; class=&quot;chat-view&quot;&gt;&lt;header class=&quot;signed-in-header&quot;&gt;&lt;div class=&quot;signed-in-navigation&quot;&gt;
+&lt;img class=&quot;chat-mark&quot; src=&quot;data:image/png;base64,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&quot; alt=&quot;&quot; width=&quot;20&quot; height=&quot;20&quot; /&gt;
+&lt;nav class=&quot;page-tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;chat-tab&quot; aria-current=&quot;page&quot;&gt;Chat&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;revisions-tab&quot;&gt;Revisions &lt;span class=&quot;revision-count&quot;&gt;0&lt;/span&gt;&lt;/button&gt;&lt;/nav&gt;
+&lt;div class=&quot;account-menu-mount&quot;&gt;&lt;div class=&quot;account-menu-overlay&quot;&gt;&lt;button class=&quot;account-menu-trigger&quot; type=&quot;button&quot;&gt;≡&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/header&gt;&lt;div id=&quot;chat-window&quot; class=&quot;chat-window&quot;&gt;
+&lt;div class=&quot;provider-link-details&quot;&gt;&lt;span class=&quot;chat-scope&quot;&gt;&lt;/span&gt;&lt;button id=&quot;chat-clear&quot; class=&quot;btn btn-secondary btn-compact&quot; type=&quot;button&quot;&gt;Clear chat&lt;/button&gt;&lt;/div&gt;
+&lt;div id=&quot;chat-messages&quot; class=&quot;chat-messages&quot;&gt;&lt;div class=&quot;chat-message human&quot;&gt;&lt;div class=&quot;chat-message-text&quot;&gt;What drives EBITDA here?&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;EBITDA is gross profit minus opex. Gross profit moves with revenue, which grows 4% a month from &lt;code&gt;B3&lt;/code&gt;.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;chat-message system&quot;&gt;&lt;div class=&quot;chat-message-source&quot;&gt;Assistant&lt;/div&gt;&lt;div class=&quot;chat-message-text&quot;&gt;&lt;p&gt;No formulas were inferred for the selected cells.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;chat-input-mount&quot;&gt;&lt;form class=&quot;chat-form&quot;&gt;&lt;div id=&quot;chat-stop-notice&quot; role=&quot;status&quot;&gt;&lt;/div&gt;
+&lt;textarea rows=&quot;1&quot; placeholder=&quot;Ask about the active worksheet&quot;&gt;&lt;/textarea&gt;
+&lt;div class=&quot;chat-form-actions&quot;&gt;&lt;select class=&quot;chat-model-select&quot;&gt;&lt;option&gt;GPT-5.1&lt;/option&gt;&lt;/select&gt;
+&lt;button class=&quot;btn btn-secondary chat-infer&quot; type=&quot;button&quot; title=&quot;Infer formulas in the selected cells&quot; aria-label=&quot;Infer formulas&quot;&gt;&lt;span class=&quot;fx-glyph&quot; aria-hidden=&quot;true&quot;&gt;fx&lt;/span&gt;Infer&lt;/button&gt;
+&lt;button class=&quot;btn btn-send&quot; type=&quot;submit&quot; disabled&gt;Send&lt;/button&gt;&lt;/div&gt;&lt;/form&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;&lt;/main&gt;
+&lt;script&gt;const m=document.getElementById(&quot;chat-messages&quot;);m.scrollTop=m.scrollHeight;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p class="cap">The backend's own reply, as a normal assistant message. Infer is enabled again.</p></div></div>
+<div class="card"><b>What's new vs. what exists</b><ul>
+<li><b>New:</b> a <code>&lt;button class="btn btn-secondary chat-infer"&gt;</code> in <code>.chat-form-actions</code>, plus two CSS rules for its size and disabled look. It calls <code>chatSession.inferFormulasInSelection()</code> and is enabled when <code>workflowState</code> is <code>answered</code> or <code>errored</code> and no action is running.</li>
+<li><b>New:</b> an <code>inference</code> class on the <code>.chat-working</code> row while an infer run is in progress, giving it a green dot and background (two CSS rules). The pane knows this from its own “infer is running” state. Labels stay “Assistant”.</li>
+<li><b>Not used:</b> the <code>formula_inference_selection</code> update. No range is shown anywhere in this version.</li>
+<li><b>Existing, unchanged:</b> all other messages and labels, the plan card, the review strip and the Accept / Reject footer.</li>
+</ul></div>
+</div></body></html>

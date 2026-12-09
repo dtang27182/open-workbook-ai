@@ -1432,7 +1432,8 @@ test("Chat Input Caps And Shrinks Its Height Using Supplied Layout Measurements"
   taskpaneModule.createTaskpaneApp(new ChatSession());
   const chatInput = new taskpaneModule.ChatInput(
     mount.querySelector<HTMLElement>(".chat-input-mount")!,
-    mount.querySelector<HTMLElement>("#chat-window")!
+    mount.querySelector<HTMLElement>("#chat-window")!,
+    () => {}
   );
   const input = mount.querySelector<HTMLTextAreaElement>("textarea")!;
   // jsdom supplies no layout; simulate measurements to check sizing decisions.
@@ -1629,11 +1630,18 @@ test("Review Footer Replaces The Composer And Preserves Control Bindings And Dra
     "answered",
   ] as const) {
     const pending = state === "pending_edit";
-    chatSnapshot.set({ ...chatSnapshot.get(), transcript: [], canSubmit: !pending, canReview: pending, reviewSheetName: "Diff <3>" });
+    chatSnapshot.set({
+      ...chatSnapshot.get(), workflowState: state, transcript: [],
+      canSubmit: !pending, canReview: pending, reviewSheetName: "Diff <3>",
+    });
     assert.equal(footer.hidden, !pending);
     assert.equal(form.hidden, pending);
     assert.equal(input.disabled, pending);
     assert.equal(mount.querySelector<HTMLButtonElement>("#chat-send")!.disabled, pending);
+    assert.equal(
+      mount.querySelector<HTMLButtonElement>("#chat-infer")!.disabled,
+      pending || state === "awaiting_clarification"
+    );
     assert.equal(
       mount.querySelector(".provider-link-details")!.classList.contains("review-pending"),
       true
@@ -1687,6 +1695,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
     );
     assert.equal(message.querySelector(".chat-confidence-value")!.textContent, confidence);
     assert.ok(message.textContent.includes(plan.summary));
+    assert.doesNotMatch(message.textContent, /Formula inference:/);
     const card = message.querySelector(".chat-inference-card")!;
     for (const text of [
       plan.regions[0].targetRange,
@@ -1717,7 +1726,7 @@ test("Inference Cards Render Structured Fields And Confidence Without Interpreti
     ] }
   );
   assert.equal(chatWindow.mount.querySelectorAll(".chat-inference-card").length, 0);
-  assert.ok(chatWindow.mount.textContent.includes("Not required"));
+  assert.ok(chatWindow.mount.querySelector(".chat-formula-inference")!.textContent.includes(plan.summary));
   assert.equal(chatWindow.mount.querySelector(".chat-edit-decision, script"), null);
   assert.equal(chatWindow.mount.querySelector(".human .chat-message-source"), null);
   assert.equal(
@@ -1797,6 +1806,78 @@ test("Review Decisions Keep Worksheet Effects And The Existing Restore Boundary"
       mocks.restore();
     }
   }
+});
+
+test("Infer streams selection progress, opens review and preserves the chat draft", async (context) => {
+  const workbook = createWorkbook();
+  workbook.selectedAreas = [{ rowIndex: 1, columnIndex: 1, rowCount: 1, columnCount: 1 }];
+  const chat = createChatWindowForTest(workbook.excelApi, openrouterKeyStore);
+  let proposeEdit = true;
+  const mocks = installMocks((request) => {
+    const input = JSON.parse(request.input.at(-1)!.content);
+    if (input.formulaInferenceRegion) {
+      return createOutputTextResponse({
+        functionSource: 'function generateFormulaEdits() { return [{ address: "B2", newFormula: "=12*100" }]; }',
+      });
+    } else if (proposeEdit) {
+      return createOutputTextResponse({
+        shouldInferFormulas: true,
+        confidence: "high",
+        summary: "Units per year",
+        regions: [{
+          targetRange: "B2",
+          sourceRanges: [],
+          evidenceCells: ["B2"],
+          structure: "Annual total",
+          relationship: "Monthly units times twelve",
+        }],
+      });
+    } else {
+      return createNoEditResponse();
+    }
+  });
+  context.after(mocks.restore);
+
+  const infer = chat.mount.querySelector<HTMLButtonElement>("#chat-infer")!;
+  const send = chat.mount.querySelector<HTMLButtonElement>("#chat-send")!;
+  const input = chat.mount.querySelector("textarea")!;
+  assert.equal(infer.disabled, false);
+  assert.equal(send.disabled, true);
+  input.value = "Keep my draft";
+  input.dispatchEvent(new window.Event("input"));
+
+  const messages = chat.mount.querySelector("#chat-messages")!;
+  let sawRegionProgress = false;
+  const unsubscribe = chat.app.contentState.chatSnapshot.subscribe(() => {
+    if (messages.querySelector(".chat-working")) {
+      const status = messages.lastElementChild!.querySelector('.chat-working.inference[role="status"]');
+      assert.ok(status?.querySelector('.fx-glyph[aria-hidden="true"]'));
+      assert.match(status.textContent, /Inferring formulas in the selected cells/);
+      assert.equal(infer.disabled, true);
+      assert.equal(input.disabled, true);
+      assert.equal(send.disabled, true);
+      assert.equal(send.hidden, false);
+      assert.equal(chat.mount.querySelector<HTMLButtonElement>("#chat-stop")!.hidden, true);
+      if (messages.textContent.includes("Generated 1 formula edits.")) sawRegionProgress = true;
+    }
+  });
+  await runChatButtonForTest(chat, "#chat-infer");
+  unsubscribe();
+  assert.equal(sawRegionProgress, true);
+  assert.equal(messages.querySelector(".human, .chat-working"), null);
+  assert.ok(messages.querySelector(".chat-inference-card"));
+  assert.equal(chat.mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden, false);
+  assert.equal(
+    chat.mount.querySelector(".chat-scope .chat-sheet-name")!.textContent,
+    workbook.getActiveSheetName()
+  );
+  await runChatButtonForTest(chat, "#chat-reject");
+  proposeEdit = false;
+  await runChatButtonForTest(chat, "#chat-infer");
+  assert.match(messages.textContent, /No formulas were inferred/);
+  assert.equal(input.value, "Keep my draft");
+  assert.equal(infer.disabled, false);
+  assert.equal(send.disabled, false);
 });
 
 test("Selection inference previews, rejects, accepts and restores through ChatSession", async (context) => {

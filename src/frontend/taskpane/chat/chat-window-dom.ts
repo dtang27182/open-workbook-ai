@@ -15,7 +15,8 @@ import { renderMarkdown } from "../utils";
 export function renderChatTranscript(
   mount: HTMLElement,
   snapshot: Pick<ChatSessionSnapshot, "transcript" | "canRestore" | "restorePoints">,
-  page: ChatPage
+  page: ChatPage,
+  inferenceRunning: boolean
 ): void {
   const messages = mount.querySelector<HTMLElement>("#chat-messages")!;
   const restorePointsById = new Map(
@@ -26,6 +27,7 @@ export function renderChatTranscript(
   );
 
   messages.innerHTML = "";
+  const inferenceProgress = messages.ownerDocument.createDocumentFragment();
   snapshot.transcript.forEach((entry) => {
     if (entry.kind === "restore") {
       const { point, count } = restorePointsById.get(entry.restorePointId)!;
@@ -37,9 +39,11 @@ export function renderChatTranscript(
     } else if (entry.kind === "formula_inference") {
       messages.appendChild(createFormulaInferenceMessage(entry));
     } else if (entry.kind === "working") {
-      messages.appendChild(createWorkingMessage(entry));
+      const parent = inferenceRunning ? inferenceProgress : messages;
+      parent.appendChild(createWorkingMessage(entry, inferenceRunning));
     }
   });
+  messages.appendChild(inferenceProgress);
   messages.scrollTop = messages.scrollHeight;
 }
 
@@ -88,8 +92,6 @@ function createFormulaInferenceMessage(
   const message = document.createElement("div");
   const label = document.createElement("div");
   const body = document.createElement("div");
-  const decision = document.createElement("p");
-  const decisionLabel = document.createElement("strong");
   const summary = document.createElement("p");
   const confidence = document.createElement("div");
   const confidenceLabel = document.createElement("strong");
@@ -100,8 +102,6 @@ function createFormulaInferenceMessage(
   label.className = "chat-message-source";
   label.textContent = "Assistant";
   body.className = "chat-message-text";
-  decisionLabel.textContent = "Formula inference: ";
-  decision.append(decisionLabel, entry.plan.shouldInferFormulas ? "Required" : "Not required");
   summary.textContent = entry.plan.summary;
   confidence.className = "chat-confidence";
   confidenceLabel.textContent = "Confidence";
@@ -117,7 +117,7 @@ function createFormulaInferenceMessage(
   confidenceValue.className = "chat-confidence-value";
   confidenceValue.textContent = entry.plan.confidence;
   confidence.append(confidenceLabel, bars, confidenceValue);
-  body.append(decision, summary, confidence);
+  body.append(summary, confidence);
   message.append(label, body);
 
   if (entry.plan.regions.length > 0) {
@@ -174,7 +174,8 @@ function createEditDecisionMessage(
 }
 
 function createWorkingMessage(
-  entry: ReadonlySnapshot<Extract<ChatTranscriptEntry, { kind: "working" }>>
+  entry: ReadonlySnapshot<Extract<ChatTranscriptEntry, { kind: "working" }>>,
+  inferenceRunning: boolean
 ): HTMLElement {
   const message = document.createElement("div");
   const label = document.createElement("div");
@@ -187,6 +188,14 @@ function createWorkingMessage(
   body.className = "chat-working";
   body.textContent = entry.text;
   body.setAttribute("role", "status");
+  if (inferenceRunning) {
+    body.classList.add("inference");
+    const glyph = document.createElement("span");
+    glyph.className = "fx-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+    glyph.textContent = "fx";
+    body.prepend(glyph);
+  }
   indicator.className = "chat-working-indicator";
   indicator.setAttribute("aria-hidden", "true");
   body.prepend(indicator);

@@ -32,6 +32,8 @@ Accepted and rejected decisions show distinct confirmation strips only after the
 
 ## Behavior 4: Formula Inference Uses Structured Transcript Content
 
+The composer’s Infer button runs inference on the current Excel selection independently of the draft. It is enabled when the session is idle in `answered` or `errored`. During inference, the draft, Infer and Send are disabled, and Send stays visible. The Assistant working row has a green fx glyph and follows incoming plan and region messages. Edits open the existing review footer. An empty result or failure returns the user to the composer with their draft available for editing.
+
 The inference stream yields the standard busy snapshot, then reports the worksheet name and all selected areas before detection starts. Detection receives those areas and the whole used range. Each target must fit inside one selected area. Each generated edit must fall inside its assigned target. Formula references may span unselected cells. Repeating the action reads the current selection again.
 
 Each detection result produces one structured inference entry. Its summary, confidence, and region data render directly as an assistant bubble and sibling cards, without an additional Markdown copy. Low, medium, and high confidence fill one, two, and three bars respectively, accompanied by a readable label. Empty region lists render no cards. All provided ranges, relationships, structures, sources, and evidence remain visible and HTML-like text is escaped.
