@@ -1,4 +1,4 @@
-/* global document, HTMLElement */
+/* global document, HTMLElement, performance */
 
 import type {
   ChatFormulaInferenceTranscriptItem,
@@ -182,6 +182,9 @@ function createEditDecisionMessage(
   return message;
 }
 
+// Must match the `chat-working-pulse` animation duration on `.chat-working-indicator` in chat-page.css.
+const workingPulseDurationMs = 1000;
+
 function createWorkingMessage(
   entry: ReadonlySnapshot<Extract<ChatTranscriptEntry, { kind: "working" }>>,
   inferenceRunning: boolean
@@ -207,6 +210,9 @@ function createWorkingMessage(
   }
   indicator.className = "chat-working-indicator";
   indicator.setAttribute("aria-hidden", "true");
+  // The transcript is rebuilt on every streamed update, so this dot is a new element each time.
+  // Start its pulse at the shared clock's phase so a rebuilt dot continues where the old one was.
+  indicator.style.animationDelay = `-${performance.now() % workingPulseDurationMs}ms`;
   body.prepend(indicator);
   message.appendChild(label);
   message.appendChild(body);
