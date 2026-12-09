@@ -103,13 +103,6 @@ export type ChatSessionUpdate = ChatSessionSnapshot &
       })
   );
 
-type ChatAction =
-  | { type: "submit_message"; message: string }
-  | { type: "infer_formulas_in_selection" }
-  | { type: "accept_pending_diff" }
-  | { type: "reject_pending_diff" }
-  | { type: "restore_to_point"; restorePointId: number };
-
 export class ChatSession {
   private readonly state: ChatSessionState;
   private readonly providerManager: ProviderManager;
@@ -183,63 +176,43 @@ export class ChatSession {
   }
 
   submitMessage(message: string): AsyncIterable<ChatSessionUpdate> {
-    return this.startAction({ type: "submit_message", message });
+    this.acquireAction();
+    return this.runSubmitMessage(message);
   }
 
-  inferFormulasInSelection(): AsyncIterable<ChatSessionUpdate> {
-    const { workflowState } = this.state.chatState;
-    if (workflowState !== "answered" && workflowState !== "errored") {
-      throw new Error(`Cannot infer formulas while the chat state is ${workflowState}.`);
-    }
-    return this.startAction({ type: "infer_formulas_in_selection" });
-  }
-
-  cancelMessage(): void {
-    this.state.llmManager.cancelActiveRequest();
-  }
-
-  acceptPendingDiff(): AsyncIterable<ChatSessionUpdate> {
-    return this.startAction({ type: "accept_pending_diff" });
-  }
-
-  rejectPendingDiff(): AsyncIterable<ChatSessionUpdate> {
-    return this.startAction({ type: "reject_pending_diff" });
-  }
-
-  restoreToPoint(restorePointId: number): AsyncIterable<ChatSessionUpdate> {
-    return this.startAction({ type: "restore_to_point", restorePointId });
-  }
-
-  private startAction(action: ChatAction): AsyncIterable<ChatSessionUpdate> {
-    if (this.actionRunning) {
-      throw new Error("A chat action is already running.");
-    }
-    this.actionRunning = true;
-    return this.runAction(action);
-  }
-
-  private async *runAction(action: ChatAction): AsyncGenerator<ChatSessionUpdate> {
+  private async *runSubmitMessage(message: string): AsyncGenerator<ChatSessionUpdate> {
     let cancellation: WorkflowCancellation | undefined;
     try {
-      for await (const update of this.runWorkflow(action)) {
+      const busy = this.getSessionSnapshot();
+      yield { ...busy, type: "snapshot", snapshot: busy };
+
+      const { workflowState } = this.state.chatState;
+      let workflow: AsyncGenerator<ChatWorkflowUpdate>;
+      if (workflowState === "awaiting_clarification") {
+        workflow = runClarificationWorkflow(this.state, message);
+      } else if (workflowState === "answered" || workflowState === "errored") {
+        workflow = runSubmitMessageWorkflow(
+          this.state,
+          message,
+          this.state.chatState.nextWorkflowId++
+        );
+      } else {
+        throw new Error(`Cannot submit a chat message while the chat state is ${workflowState}.`);
+      }
+
+      for await (const update of workflow) {
         if (update && update.type === "canceled") {
           cancellation = update;
         } else if (!cancellation) {
           const snapshot = this.getSessionSnapshot();
-          yield { ...snapshot, ...(update || { type: "snapshot" }), snapshot };
+          yield { ...snapshot, type: "snapshot", snapshot };
         }
       }
     } catch (error) {
       console.debug(error);
-      const messages = {
-        submit_message:
-          "I could not get an assistant response. Check the active worksheet and OpenRouter configuration, then ask again.",
-        infer_formulas_in_selection: "I could not infer formulas for the selected cells.",
-        accept_pending_diff: "I could not accept the changes.",
-        reject_pending_diff: "I could not reject the changes.",
-        restore_to_point: "I could not restore the sheet.",
-      };
-      this.appendErrorMessage(messages[action.type]);
+      this.appendErrorMessage(
+        "I could not get an assistant response. Check the active worksheet and OpenRouter configuration, then ask again."
+      );
     } finally {
       this.actionRunning = false;
     }
@@ -251,49 +224,137 @@ export class ChatSession {
     }
   }
 
-  private async *runWorkflow(action: ChatAction): AsyncGenerator<ChatWorkflowUpdate> {
-    yield;
-    this.validateAction(action);
-    if (action.type === "submit_message") {
-      yield* this.runSubmitMessage(action.message);
-    } else if (action.type === "infer_formulas_in_selection") {
-      yield* runFormulaInferenceWorkflow(this.state, this.state.chatState.nextWorkflowId++);
-    } else if (action.type === "accept_pending_diff") {
-      yield* runAcceptDiffWorkflow(this.state);
-    } else if (action.type === "reject_pending_diff") {
-      yield* runRejectDiffWorkflow(this.state);
-    } else if (action.type === "restore_to_point") {
-      await runRestoreWorkflow(this.state, action.restorePointId);
+  inferFormulasInSelection(): AsyncIterable<ChatSessionUpdate> {
+    const { workflowState } = this.state.chatState;
+    if (workflowState !== "answered" && workflowState !== "errored") {
+      throw new Error(`Cannot infer formulas while the chat state is ${workflowState}.`);
     }
+    this.acquireAction();
+    return this.runInferFormulasInSelection();
   }
 
-  private async *runSubmitMessage(message: string): AsyncGenerator<ChatWorkflowUpdate> {
-    if (this.state.chatState.workflowState === "awaiting_clarification") {
-      yield* runClarificationWorkflow(this.state, message);
-    } else if (
-      this.state.chatState.workflowState === "answered" ||
-      this.state.chatState.workflowState === "errored"
-    ) {
-      yield* runSubmitMessageWorkflow(this.state, message, this.state.chatState.nextWorkflowId++);
-    }
-  }
+  private async *runInferFormulasInSelection(): AsyncGenerator<ChatSessionUpdate> {
+    try {
+      const busy = this.getSessionSnapshot();
+      yield { ...busy, type: "snapshot", snapshot: busy };
 
-  private validateAction(action: ChatAction): void {
-    if (action.type === "submit_message") {
-      if (
-        this.state.chatState.workflowState !== "answered" &&
-        this.state.chatState.workflowState !== "errored" &&
-        this.state.chatState.workflowState !== "awaiting_clarification"
-      ) {
-        throw new Error(
-          `Cannot submit a chat message while the chat state is ${this.state.chatState.workflowState}.`
-        );
+      const workflow = runFormulaInferenceWorkflow(
+        this.state,
+        this.state.chatState.nextWorkflowId++
+      );
+      for await (const update of workflow) {
+        const snapshot = this.getSessionSnapshot();
+        if (update && update.type === "formula_inference_selection") {
+          yield { ...snapshot, ...update, snapshot };
+        } else {
+          yield { ...snapshot, type: "snapshot", snapshot };
+        }
       }
-    } else if (action.type === "accept_pending_diff" || action.type === "reject_pending_diff") {
+    } catch (error) {
+      console.debug(error);
+      this.appendErrorMessage("I could not infer formulas for the selected cells.");
+    } finally {
+      this.actionRunning = false;
+    }
+    const snapshot = this.getSessionSnapshot();
+    yield { ...snapshot, type: "snapshot", snapshot };
+  }
+
+  cancelMessage(): void {
+    this.state.llmManager.cancelActiveRequest();
+  }
+
+  acceptPendingDiff(): AsyncIterable<ChatSessionUpdate> {
+    this.acquireAction();
+    return this.runAcceptPendingDiff();
+  }
+
+  private async *runAcceptPendingDiff(): AsyncGenerator<ChatSessionUpdate> {
+    let cancellation: WorkflowCancellation | undefined;
+    try {
+      const busy = this.getSessionSnapshot();
+      yield { ...busy, type: "snapshot", snapshot: busy };
+
       if (this.state.chatState.workflowState !== "pending_edit") {
         throw new Error("Cannot decide changes unless the latest turn is pending_edit.");
       }
+      for await (const update of runAcceptDiffWorkflow(this.state)) {
+        if (update && update.type === "canceled") {
+          cancellation = update;
+        } else if (!cancellation) {
+          const snapshot = this.getSessionSnapshot();
+          yield { ...snapshot, type: "snapshot", snapshot };
+        }
+      }
+    } catch (error) {
+      console.debug(error);
+      this.appendErrorMessage("I could not accept the changes.");
+    } finally {
+      this.actionRunning = false;
     }
+    const snapshot = this.getSessionSnapshot();
+    if (cancellation) {
+      yield { ...snapshot, ...cancellation, snapshot };
+    } else {
+      yield { ...snapshot, type: "snapshot", snapshot };
+    }
+  }
+
+  rejectPendingDiff(): AsyncIterable<ChatSessionUpdate> {
+    this.acquireAction();
+    return this.runRejectPendingDiff();
+  }
+
+  private async *runRejectPendingDiff(): AsyncGenerator<ChatSessionUpdate> {
+    try {
+      const busy = this.getSessionSnapshot();
+      yield { ...busy, type: "snapshot", snapshot: busy };
+
+      if (this.state.chatState.workflowState !== "pending_edit") {
+        throw new Error("Cannot decide changes unless the latest turn is pending_edit.");
+      }
+      // Reject yields progress signals without a payload.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      for await (const _progress of runRejectDiffWorkflow(this.state)) {
+        const snapshot = this.getSessionSnapshot();
+        yield { ...snapshot, type: "snapshot", snapshot };
+      }
+    } catch (error) {
+      console.debug(error);
+      this.appendErrorMessage("I could not reject the changes.");
+    } finally {
+      this.actionRunning = false;
+    }
+    const snapshot = this.getSessionSnapshot();
+    yield { ...snapshot, type: "snapshot", snapshot };
+  }
+
+  restoreToPoint(restorePointId: number): AsyncIterable<ChatSessionUpdate> {
+    this.acquireAction();
+    return this.runRestoreToPoint(restorePointId);
+  }
+
+  private async *runRestoreToPoint(restorePointId: number): AsyncGenerator<ChatSessionUpdate> {
+    try {
+      const busy = this.getSessionSnapshot();
+      yield { ...busy, type: "snapshot", snapshot: busy };
+
+      await runRestoreWorkflow(this.state, restorePointId);
+    } catch (error) {
+      console.debug(error);
+      this.appendErrorMessage("I could not restore the sheet.");
+    } finally {
+      this.actionRunning = false;
+    }
+    const snapshot = this.getSessionSnapshot();
+    yield { ...snapshot, type: "snapshot", snapshot };
+  }
+
+  private acquireAction(): void {
+    if (this.actionRunning) {
+      throw new Error("A chat action is already running.");
+    }
+    this.actionRunning = true;
   }
 
   private appendErrorMessage(message: string): void {

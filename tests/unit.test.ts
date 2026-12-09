@@ -885,6 +885,28 @@ test("ChatSession Streams Detached Snapshots Without A DOM", async (context) => 
   assert.equal(session.getSessionSnapshot().transcript.length, 1);
 });
 
+test("ChatSession Actions Reserve The Session Until A Started Stream Is Closed", async () => {
+  const session = new ChatSession(undefined, createWorkbook().excelApi);
+  const initial = session.getSessionSnapshot();
+  for (const start of [
+    () => session.submitMessage("Analyze this sheet."),
+    () => session.inferFormulasInSelection(),
+    () => session.acceptPendingDiff(),
+    () => session.rejectPendingDiff(),
+    () => session.restoreToPoint(1),
+  ]) {
+    const updates = start();
+    assert.throws(() => session.submitMessage("Concurrent request"), /already running/);
+    for await (const update of updates) {
+      assert.equal(update.type, "snapshot");
+      assert.equal(update.actionRunning, true);
+      assert.equal(update.snapshot.actionRunning, true);
+      break;
+    }
+    assert.deepEqual(session.getSessionSnapshot(), initial);
+  }
+});
+
 test("ChatSession Review And Restore Snapshots Follow Workbook Decisions", async () => {
   for (const decision of ["accept", "reject"] as const) {
     const workbook = createWorkbook();
