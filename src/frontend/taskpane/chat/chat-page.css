@@ -227,6 +227,11 @@
   background: #107C41;
 }
 
+.chat-working.inference.done .fx-glyph {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .fx-glyph {
   color: #107C41;
   font: italic 700 13px/1 "Cambria Math", Cambria, Georgia, serif;

@@ -77,7 +77,16 @@ function createChatMessage(entry: ReadonlySnapshot<ChatMessageTranscriptItem>): 
       label.className = "chat-message-source";
       label.textContent = "Assistant";
       message.appendChild(label);
-      body.innerHTML = renderMarkdown(entry.text);
+      if (entry.text === "No formulas were inferred for the selected cells.") {
+        const glyph = document.createElement("span");
+        body.className = "chat-working inference done";
+        glyph.className = "fx-glyph";
+        glyph.setAttribute("aria-hidden", "true");
+        glyph.textContent = "fx";
+        body.append(glyph, entry.text);
+      } else {
+        body.innerHTML = renderMarkdown(entry.text);
+      }
     }
     message.appendChild(body);
   } else if (entry.presentation.kind === "edit_decision") {
