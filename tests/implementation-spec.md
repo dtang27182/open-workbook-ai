@@ -60,6 +60,8 @@ Sign out calls `hidePopover()` before clearing the active provider's key from me
 
 The page manager retains Welcome, the provider picker, the provider setup pages, and chat. It attaches the active page’s existing mount. Welcome’s Get started action opens the picker. The picker shows OpenRouter, OpenAI and Anthropic; all three choices navigate locally. Choosing OpenRouter does not start authorization until its auth page's Sign in action is used. OpenRouter status updates retain the existing authorization presentation and request path.
 
+Across browsers, the task pane requests the authorization result through the open Office dialog until the callback replies, exchanges the returned code once, and closes the dialog. The callback replies to the requesting window even when its opener points to itself.
+
 OpenRouter's Back button returns to the retained picker and resets its authorization presentation. The button is disabled while authorization is in progress and reenabled on failure.
 
 Taskpane construction throws an explicit error when both provider keys exist, preserving both saved credentials.

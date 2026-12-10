@@ -463,6 +463,42 @@ test("Provider Choice Shows OpenRouter Auth Before Sign In Shows Account Options
   assert.equal(mount.querySelector<HTMLElement>("[popover]")!.getAttribute("popover"), "auto");
 });
 
+test("The task pane requests the authorization result from the open dialog until it replies", { timeout: 3000 }, async (context) => {
+  const app = createTaskpaneAppForTest();
+  const fetchMock = mockOpenRouterSignInForTest(context, "dialog-key");
+  const close = context.mock.fn();
+  context.mock.method(Office.context.ui, "displayDialogAsync", (url, _options, callback) => {
+    const challenge = new URL(url).searchParams.get("code_challenge")!;
+    let receiveMessage: (args: { message: string; origin: string }) => void;
+    let requests = 0;
+    callback({
+      status: Office.AsyncResultStatus.Succeeded,
+      value: {
+        messageChild: (request: string, options: Office.DialogMessageOptions) => {
+          assert.equal(request, challenge);
+          assert.equal(options.targetOrigin, window.location.origin);
+          if (++requests === 2) {
+            receiveMessage({
+              origin: window.location.origin,
+              message: JSON.stringify({ type: "authorization_code", code: "dialog-code" }),
+            });
+          }
+        },
+        addEventHandler: (type, handler) => {
+          if (type === Office.EventType.DialogMessageReceived) receiveMessage = handler;
+        },
+        close,
+      },
+    } as unknown as Office.AsyncResult<Office.Dialog>);
+  });
+
+  assert.equal(await app.backend.acquireOpenRouterApiKey(), "dialog-key");
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const [, request] = fetchMock.mock.calls[0].arguments;
+  assert.equal(JSON.parse(request!.body as string).code, "dialog-code");
+  assert.equal(close.mock.callCount(), 1);
+});
+
 test("OpenRouter Back Returns To The Same Picker And Resets Auth Presentation", async (context) => {
   const mount = document.createElement("div");
   const app = initializeTaskpaneForTest(mount);

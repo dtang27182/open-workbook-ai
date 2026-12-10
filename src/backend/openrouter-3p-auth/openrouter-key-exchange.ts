@@ -1,8 +1,6 @@
 /* global Office, window, URL, btoa, crypto, fetch, TextEncoder */
 
-type OpenRouterDialogMessage =
-  | { type: "authorization_code"; code: string }
-  | { type: "authorization_error"; message: string };
+import type { OpenRouterDialogMessage } from "./openrouter-dialog-message";
 
 type OpenRouterPkceValues = {
   verifier: string;
@@ -26,11 +24,8 @@ export async function acquireOpenRouterApiKey(): Promise<string> {
 }
 
 async function requestAuthorizationCode(challenge: string): Promise<string> {
-  // Office opens the same-origin callback page in a separate dialog and returns its handle.
   openRouterDialog = await openAuthorizationDialog(createAuthorizationDialogUrl(challenge));
-
-  // We then wait for the office dialog to return with the authorization code
-  return waitForAuthorizationCode(openRouterDialog);
+  return waitForAuthorizationCode(openRouterDialog, challenge);
 }
 
 function createAuthorizationDialogUrl(challenge: string): string {
@@ -58,11 +53,12 @@ function openAuthorizationDialog(dialogUrl: string): Promise<Office.Dialog> {
   });
 }
 
-function waitForAuthorizationCode(dialog: Office.Dialog): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // Office raises this event when openrouter-auth-dialog.html calls
-    // Office.context.ui.messageParent with a JSON string. The message crosses from the
-    // dialog window back to this task pane.
+function waitForAuthorizationCode(dialog: Office.Dialog, challenge: string): Promise<string> {
+  const timer = window.setInterval(() => {
+    dialog.messageChild(challenge, { targetOrigin: window.location.origin });
+  }, 250);
+  return new Promise<string>((resolve, reject) => {
+    // Excel on the web delivers the popup's postMessage reply here.
     dialog.addEventHandler(Office.EventType.DialogMessageReceived, (args) => {
       const message = JSON.parse((args as { message: string }).message) as OpenRouterDialogMessage;
       if (message.type === "authorization_code") {
@@ -80,7 +76,7 @@ function waitForAuthorizationCode(dialog: Office.Dialog): Promise<string> {
         reject(new Error("Sign-in was cancelled. Try again when you're ready."));
       }
     });
-  });
+  }).finally(() => window.clearInterval(timer));
 }
 
 function closeAuthorizationDialog(): void {

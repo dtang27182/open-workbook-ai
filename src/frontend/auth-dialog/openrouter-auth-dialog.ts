@@ -1,8 +1,6 @@
-/* global document, Office, window, URL, URLSearchParams */
+/* global document, window, MessageEvent, URL, URLSearchParams */
 
-type OpenRouterDialogMessage =
-  | { type: "authorization_code"; code: string }
-  | { type: "authorization_error"; message: string };
+import type { OpenRouterDialogMessage } from "../../backend/openrouter-3p-auth/openrouter-dialog-message";
 
 type OpenRouterDialogState =
   | { type: "start"; challenge: string }
@@ -12,9 +10,11 @@ type OpenRouterDialogState =
 
 const state = parseDialogState(new URLSearchParams(window.location.search));
 const callbackUrl = `${window.location.origin}${window.location.pathname}`;
+const dialogChallengeKey = "openrouter-dialog-challenge";
 
 switch (state.type) {
   case "start": {
+    window.sessionStorage.setItem(dialogChallengeKey, state.challenge);
     const authorizationUrl = new URL("https://openrouter.ai/auth");
     authorizationUrl.searchParams.set("callback_url", callbackUrl);
     authorizationUrl.searchParams.set("code_challenge", state.challenge);
@@ -68,9 +68,12 @@ function showAuthorizationError(message: string): void {
 }
 
 function sendMessageToTaskPane(message: OpenRouterDialogMessage): void {
-  Office.onReady(() => {
-    Office.context.ui.messageParent(JSON.stringify(message), {
-      targetOrigin: window.location.origin,
-    });
+  const challenge = window.sessionStorage.getItem(dialogChallengeKey);
+  // Excel on the web wraps messageChild requests in messageContent.
+  const request = JSON.stringify({ messageContent: challenge });
+  window.addEventListener("message", (event: MessageEvent) => {
+    if (challenge && event.origin === window.location.origin && event.data === request) {
+      event.source?.postMessage(JSON.stringify(message), { targetOrigin: event.origin });
+    }
   });
 }
