@@ -3,8 +3,21 @@
 import type { Component } from "../../../ui-component-library/component";
 import type { ModelProvider } from "../../../backend/chat-session/chat-session";
 import { app } from "../app";
+import anthropicKeyHtml from "./anthropic-key-page.html?raw";
 import openAiKeyHtml from "./openai-key-page.html?raw";
 import openRouterKeyHtml from "./openrouter-key-page.html?raw";
+
+const keyPageHtml = {
+  openai: openAiKeyHtml,
+  openrouter: openRouterKeyHtml,
+  anthropic: anthropicKeyHtml,
+} as const;
+
+const backPage = {
+  openai: "provider_selection",
+  openrouter: "open_router_sign_in",
+  anthropic: "provider_selection",
+} as const;
 
 export type AddApiKeyUpdateEvent = { type: "toggle_visibility" } | { type: "reset" };
 
@@ -16,12 +29,12 @@ export class AddApiKeyPage implements Component<AddApiKeyUpdateEvent> {
     private readonly mount: HTMLElement,
     provider: ModelProvider
   ) {
-    mount.innerHTML = provider === "openai" ? openAiKeyHtml : openRouterKeyHtml;
+    mount.innerHTML = keyPageHtml[provider];
     this.input = mount.querySelector<HTMLInputElement>(`#${provider}-api-key`)!;
     this.visibilityButton = mount.querySelector<HTMLButtonElement>(`#${provider}-key-visibility`)!;
     const back = () => {
       this.updateUIState({ type: "reset" });
-      app.navigate(provider === "openai" ? "provider_selection" : "open_router_sign_in");
+      app.navigate(backPage[provider]);
     };
     mount.querySelector<HTMLButtonElement>(`#${provider}-all-providers`)!.onclick = back;
     if (provider === "openrouter") {

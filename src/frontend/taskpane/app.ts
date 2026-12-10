@@ -39,6 +39,9 @@ export function createTaskpaneApp(chatSession?: ChatSession) {
       open_router_key: (mount: HTMLElement): AddApiKeyPage => {
         return new AddApiKeyPage(mount, "openrouter");
       },
+      anthropic_sign_in: (mount: HTMLElement): AddApiKeyPage => {
+        return new AddApiKeyPage(mount, "anthropic");
+      },
       chat_page: (mount: HTMLElement): ChatPage => {
         return new ChatPage(mount);
       },

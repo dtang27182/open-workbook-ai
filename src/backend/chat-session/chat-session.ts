@@ -20,7 +20,7 @@ import { runSubmitMessageWorkflow } from "./workflows/submit-message";
 
 export { acquireOpenRouterApiKey } from "../openrouter-3p-auth/openrouter-key-exchange";
 
-export type ModelProvider = "openai" | "openrouter";
+export type ModelProvider = "openai" | "openrouter" | "anthropic";
 export type MainModelId = MainModelOption["config"]["model"];
 
 export type ChatTranscriptSource = "human" | "system";

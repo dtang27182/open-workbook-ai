@@ -11,6 +11,8 @@ export class ChooseProviderPage implements Component {
       app.navigate("open_ai_sign_in");
     mount.querySelector<HTMLButtonElement>("#choose-openrouter")!.onclick = () =>
       app.navigate("open_router_sign_in");
+    mount.querySelector<HTMLButtonElement>("#choose-anthropic")!.onclick = () =>
+      app.navigate("anthropic_sign_in");
   }
 
   getMount(): HTMLElement {

@@ -412,7 +412,7 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
   assert.equal(window.localStorage.getItem("open-workbook-ai-openrouter-oauth-key"), "new-key");
 });
 
-test("Welcome Opens A Two-Provider Picker And Reset Returns To Welcome", () => {
+test("Welcome Opens A Three-Provider Picker And Reset Returns To Welcome", () => {
   const mount = document.createElement("div");
   const app = initializeTaskpaneForTest(mount);
   const welcome = mount.querySelector("#welcome-page")!;
@@ -422,10 +422,10 @@ test("Welcome Opens A Two-Provider Picker And Reset Returns To Welcome", () => {
   openProviderPicker(mount);
   assert.equal(mount.querySelector("#welcome-page"), null);
   assert.match(mount.querySelector("#choose-provider-page")!.textContent!, /Choose an AI provider/);
-  assert.equal(mount.querySelectorAll("#choose-provider-page .provider-card").length, 2);
+  assert.equal(mount.querySelectorAll("#choose-provider-page .provider-card").length, 3);
   assert.notEqual(mount.querySelector("#choose-openrouter"), null);
   assert.notEqual(mount.querySelector("#choose-openai"), null);
-  assert.equal(mount.textContent!.includes("Anthropic"), false);
+  assert.match(mount.querySelector("#choose-anthropic")!.textContent!, /Anthropic/);
   assert.match(mount.querySelector("#choose-provider-page .auth-details")!.textContent!, /active worksheet’s used range/);
   assert.equal(mount.textContent!.includes("Prerelease"), false);
 
@@ -610,6 +610,40 @@ test("OpenAI Entry Toggles Visibility And Back Discards The Unsaved Key", (conte
   assert.equal(mount.querySelector("#openai-api-key"), input);
   assert.equal(mount.querySelector("#add-openai-key-page"), entryMount);
   assert.equal(input.value, "");
+});
+
+test("Anthropic Entry Toggles Visibility And Back Discards The Unsaved Key", (context) => {
+  const mount = document.createElement("main");
+  initializeTaskpaneForTest(mount);
+  context.after(() => mount.remove());
+  openProviderPicker(mount);
+  const pickerMount = mount.querySelector<HTMLElement>("#choose-provider-page")!;
+  assert.equal(mount.querySelector("#add-anthropic-key-page"), null);
+  mount.querySelector<HTMLButtonElement>("#choose-anthropic")!.click();
+  const input = mount.querySelector<HTMLInputElement>("#anthropic-api-key")!;
+  const toggle = mount.querySelector<HTMLButtonElement>("#anthropic-key-visibility")!;
+  const entryMount = mount.querySelector<HTMLElement>("#add-anthropic-key-page")!;
+  assert.equal(mount.contains(entryMount), true);
+  assert.equal(mount.contains(pickerMount), false);
+  assert.match(entryMount.textContent!, /Connect Anthropic/);
+  assert.equal(input.type, "password");
+  input.value = "unsaved-key";
+  toggle.click();
+  assert.equal(input.type, "text");
+  assert.equal(input.value, "unsaved-key");
+  assert.equal(toggle.textContent, "Hide");
+  assert.equal(toggle.getAttribute("aria-pressed"), "true");
+  mount.querySelector<HTMLButtonElement>("#anthropic-all-providers")!.click();
+
+  assert.equal(mount.querySelector("#choose-provider-page"), pickerMount);
+  assert.equal(mount.contains(entryMount), false);
+  assert.equal(input.value, "");
+  assert.equal(input.type, "password");
+  assert.equal(toggle.textContent, "Show");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  mount.querySelector<HTMLButtonElement>("#choose-anthropic")!.click();
+  assert.equal(mount.querySelector("#anthropic-api-key"), input);
+  assert.equal(mount.querySelector("#add-anthropic-key-page"), entryMount);
 });
 
 test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (context) => {

@@ -58,13 +58,15 @@ Sign out calls `hidePopover()` before clearing the active provider's key from me
 
 ## Behavior 7: Provider Navigation And OpenAI Key Configuration Preserve Credential Boundaries
 
-The page manager retains Welcome, the provider picker, the provider setup pages, and chat. It attaches the active page’s existing mount. Welcome’s Get started action opens the picker. The picker shows OpenRouter and OpenAI; both choices navigate locally. Choosing OpenRouter does not start authorization until its auth page's Sign in action is used. OpenRouter status updates retain the existing authorization presentation and request path.
+The page manager retains Welcome, the provider picker, the provider setup pages, and chat. It attaches the active page’s existing mount. Welcome’s Get started action opens the picker. The picker shows OpenRouter, OpenAI and Anthropic; all three choices navigate locally. Choosing OpenRouter does not start authorization until its auth page's Sign in action is used. OpenRouter status updates retain the existing authorization presentation and request path.
 
 OpenRouter's Back button returns to the retained picker and resets its authorization presentation. The button is disabled while authorization is in progress and reenabled on failure.
 
 Taskpane construction throws an explicit error when both provider keys exist, preserving both saved credentials.
 
 OpenAI entry starts masked. Show/Hide toggles the native input type without changing its value. Back discards the unsaved key and resets masking, and reentry reuses the same empty input. Save requires a nonempty key after trimming, persists it through OpenAIKeyStore without a network request, clears the entry, and shows the retained chat shell without availability notices or disabled controls. Reload restores the configured provider and masked last-four-character caption. OpenAI sign-out closes the popover and clears its store's memory and localStorage record without clearing OpenRouter credentials. The inference client reads the OpenAI store only for direct OpenAI requests and sends those requests to the OpenAI Responses endpoint with native model IDs.
+
+Anthropic entry uses the same key page as OpenAI with Anthropic copy and IDs. It starts masked, Show/Hide toggles the native input type without changing its value, and Back returns to the same picker, discarding the unsaved key and resetting masking. Saving an Anthropic key is UI-only for now: the backend does not yet store Anthropic keys or send Anthropic requests.
 
 The page manager switches between the retained OpenRouter method selection and key-entry pages. Returning to method selection clears an unsaved key. Like OpenAI, the Save key button stays enabled while the form blocks empty or whitespace-only submissions; the save handler trims the key. Saving a nonempty key stores it in the existing OpenRouter key store without a verification request, enters the retained chat view, and shows the key suffix in the account menu. Both pasted keys and keys from the OpenRouter sign-in window update the provider and chat content state before opening chat. Sign-out clears either key and returns to Welcome.
 

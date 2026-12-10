@@ -4,6 +4,12 @@ import type { Component } from "../../../ui-component-library/component";
 import { app } from "../app";
 import html from "./account-menu.html?raw";
 
+const providerNames = {
+  openai: "OpenAI",
+  openrouter: "OpenRouter",
+  anthropic: "Anthropic",
+} as const;
+
 export class AccountMenu implements Component<"close"> {
   private readonly popover: HTMLElement;
 
@@ -30,8 +36,7 @@ export class AccountMenu implements Component<"close"> {
       if (identity === undefined) {
         caption.textContent = "";
       } else {
-        const name = identity.provider === "openai" ? "OpenAI" : "OpenRouter";
-        caption.textContent = `Signed in to ${name} · key …${identity.keySuffix}`;
+        caption.textContent = `Signed in to ${providerNames[identity.provider]} · key …${identity.keySuffix}`;
       }
     });
   }

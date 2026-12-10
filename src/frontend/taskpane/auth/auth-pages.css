@@ -42,12 +42,12 @@
   font-weight: 600;
 }
 
-.openrouter-mark, .openai-mark {
+.openrouter-mark, .openai-mark, .anthropic-mark {
   background: #05090a;
   border-color: #05090a;
 }
 
-.openrouter-mark img, .openai-mark img {
+.openrouter-mark img, .openai-mark img, .anthropic-mark img {
   filter: brightness(0) invert(1);
 }
 

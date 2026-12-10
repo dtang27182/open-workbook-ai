@@ -1,0 +1,23 @@
+<section class="auth-view auth-banded" id="add-anthropic-key-page">
+    <div class="auth-hero">
+        <button id="anthropic-all-providers" class="auth-back" type="button"><span aria-hidden="true">‹</span> Back</button>
+        <span class="auth-logo-chip"><span class="provider-mark anthropic-mark" aria-hidden="true"><img src="/assets/anthropic-glyph.svg" alt="" width="24" /></span></span>
+        <h2>Connect Anthropic</h2>
+        <p id="anthropic-key-description" class="auth-description">Paste an API key from your Anthropic account to use Claude models.</p>
+        <form id="anthropic-key-form" class="api-key-form">
+            <label for="anthropic-api-key">API key</label>
+            <div class="api-key-field">
+                <input id="anthropic-api-key" type="password" required pattern=".*\S.*" title="Enter a nonempty API key." autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="anthropic-key-description" />
+                <button id="anthropic-key-visibility" type="button" aria-controls="anthropic-api-key" aria-label="Show API key" aria-pressed="false">Show</button>
+            </div>
+            <button class="btn" type="submit">Save key</button>
+        </form>
+        <a class="api-key-link" href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">Get a key at platform.claude.com <span aria-hidden="true">↗</span></a>
+    </div>
+    <ul class="auth-details auth-steps">
+        <li><strong>Sign in to the Claude Console</strong><span>Go to platform.claude.com. It’s separate from the Claude app.</span></li>
+        <li><strong>Create a key</strong><span>Open API keys and choose Create key. Save it somewhere safe, like a password manager, so you can reuse it next time. The Console shows it only once.</span></li>
+        <li><strong>Paste it and save</strong><span>Paste the key above and choose Save key.</span></li>
+        <li><strong>Start asking</strong><span>You’re ready to go. Usage is billed to your Claude Console account, not your Claude plan.</span></li>
+    </ul>
+</section>
