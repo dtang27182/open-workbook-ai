@@ -26,10 +26,6 @@
             padding: 16px;
         }
 
-        .pane [hidden] {
-            display: none;
-        }
-
         #openrouter-auth-error {
             color: #A4262C;
         }
@@ -37,10 +33,7 @@
 </head>
 
 <body class="ms-font-m ms-Fabric">
-    <main class="pane">
-        <p id="openrouter-auth-status" role="status">Opening OpenRouter…</p>
-        <p id="openrouter-auth-error" role="alert" hidden></p>
-    </main>
-    <script type="module" src="./openrouter-auth-dialog.ts"></script>
+    <main class="pane"></main>
+    <script type="module" src="./openrouter-auth-dialog-entry.ts"></script>
 </body>
 </html>
