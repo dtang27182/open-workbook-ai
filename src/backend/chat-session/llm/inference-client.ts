@@ -151,6 +151,8 @@ export class InferenceClient {
     const active = this.providerManager.getProvider();
     if (active === undefined) {
       throw new Error("Sign in before sending a request.");
+    } else if (active.provider === "anthropic") {
+      throw new Error("Anthropic inference is not supported.");
     }
     logInferenceRequest(requestBody, active.displayName);
     const response = await fetch(active.endpoint, {

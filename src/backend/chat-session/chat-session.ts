@@ -116,6 +116,7 @@ export class ChatSession {
 
   getSessionSnapshot(): ChatSessionSnapshot {
     const pendingReview = this.state.chatState.workflowState === "pending_edit";
+    const modelOptions = this.providerManager.getModelOptions();
     return structuredClone({
       transcript: this.state.chatState.transcript,
       workflowState: this.state.chatState.workflowState,
@@ -127,14 +128,12 @@ export class ChatSession {
       reviewSheetName: pendingReview ? this.state.chatState.pendingEdit!.diffSheetName : undefined,
       restorePoints: this.state.restoreManager.getRestorePointSummaries(),
       provider: this.providerManager.getProvider()?.provider,
-      modelOptions: this.providerManager.getModelOptions().map((option) => ({
+      modelOptions: modelOptions.map((option) => ({
         label: option.label,
         modelId: option.config.model,
       })),
       selectedModelId:
-        this.providerManager.getProvider() === undefined
-          ? undefined
-          : this.providerManager.getModel().config.model,
+        modelOptions.length > 0 ? this.providerManager.getModel().config.model : undefined,
     });
   }
 

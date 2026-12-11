@@ -2,6 +2,7 @@ import { ProviderManager } from "../src/backend/chat-session/provider-manager";
 import { ChatSession, type ChatSessionSnapshot, type ChatTranscriptEntry } from "../src/backend/chat-session/chat-session";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { AnthropicKeyStore } from "../src/backend/chat-session/auth/anthropic-key-store";
 import { OpenAIKeyStore } from "../src/backend/chat-session/auth/openai-key-store";
 import chatPageHtml from "../src/frontend/taskpane/chat/chat-page.html?raw";
 
@@ -588,23 +589,32 @@ test("Saving An OpenRouter Key Uses The Existing Store Without Verification", (c
   assert.notEqual(mount.querySelector("#welcome-page"), null);
 });
 
-test("Taskpane Rejects Startup When Both Provider Keys Exist", (context) => {
-  const openAiStore = new OpenAIKeyStore();
-  const openRouterStore = new OpenrouterKeyStore();
-  openAiStore.set("openai-key");
-  openRouterStore.set("openrouter-key");
-  context.after(() => {
-    openAiStore.clear();
-    openRouterStore.clear();
+for (const providers of [
+  ["OpenAI", "OpenRouter"],
+  ["OpenAI", "Anthropic"],
+  ["OpenRouter", "Anthropic"],
+  ["OpenAI", "OpenRouter", "Anthropic"],
+] as const) {
+  test(`Taskpane Rejects Conflicting ${providers.join(" and ")} Keys Without Clearing Them`, (context) => {
+    const stores = {
+      OpenAI: OpenAIKeyStore,
+      OpenRouter: OpenrouterKeyStore,
+      Anthropic: AnthropicKeyStore,
+    };
+    for (const provider of providers) {
+      const store = new stores[provider]();
+      context.after(() => store.clear());
+      store.set(`saved-${provider}-key`);
+    }
+    const names = providers.length === 2 ? `Both ${providers.join(" and ")}` : providers.join(", ");
+    assert.throws(() => initializeTaskpaneForTest(document.createElement("main")), {
+      message: `${names} API keys are configured.`,
+    });
+    for (const provider of providers) {
+      assert.equal(new stores[provider]().get(), `saved-${provider}-key`);
+    }
   });
-
-  assert.throws(
-    () => initializeTaskpaneForTest(document.createElement("main")),
-    /Both OpenAI and OpenRouter API keys are configured/
-  );
-  assert.equal(new OpenAIKeyStore().get(), "openai-key");
-  assert.equal(new OpenrouterKeyStore().get(), "openrouter-key");
-});
+}
 
 test("OpenAI Entry Toggles Visibility And Back Discards The Unsaved Key", (context) => {
   new OpenrouterKeyStore().clear();
@@ -680,6 +690,91 @@ test("Anthropic Entry Toggles Visibility And Back Discards The Unsaved Key", (co
   mount.querySelector<HTMLButtonElement>("#choose-anthropic")!.click();
   assert.equal(mount.querySelector("#anthropic-api-key"), input);
   assert.equal(mount.querySelector("#add-anthropic-key-page"), entryMount);
+});
+
+test("Anthropic Key Entry Opens Chat, Restores The Account On Reload, And Signs Out", (context) => {
+  context.after(() => new AnthropicKeyStore().clear());
+  const fetchMock = context.mock.method(globalThis, "fetch", () => {
+    throw new Error("Saving a key must not call Anthropic.");
+  });
+  const mount = document.createElement("main");
+  document.body.appendChild(mount);
+  context.after(() => mount.remove());
+  initializeTaskpaneForTest(mount);
+  openProviderPicker(mount);
+  mount.querySelector<HTMLButtonElement>("#choose-anthropic")!.click();
+  mount.querySelector<HTMLInputElement>("#anthropic-api-key")!.value = "  anthropic-key-1234  ";
+  mount.querySelector<HTMLFormElement>("#anthropic-key-form")!.requestSubmit();
+
+  assert.equal(new AnthropicKeyStore().get(), "anthropic-key-1234");
+  const reloaded = document.createElement("main");
+  const app = initializeTaskpaneForTest(reloaded);
+  for (const pane of [mount, reloaded]) {
+    assert.ok(pane.querySelector("#chat-page"));
+    assert.equal(
+      pane.querySelector(".account-menu-caption")!.textContent,
+      "Signed in to Anthropic · key …1234"
+    );
+    assert.equal(pane.innerHTML.includes("anthropic-key-1234"), false);
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
+  reloaded.querySelector<HTMLElement>("[popover]")!.hidePopover = () => {};
+  reloaded.querySelector<HTMLButtonElement>("#account-sign-out")!.click();
+  assert.ok(reloaded.querySelector("#welcome-page"));
+  assert.equal(app.backend.chatSession.getProviderStatus(), undefined);
+  assert.equal(window.localStorage.getItem("open-workbook-ai-anthropic-api-key"), null);
+  const signedOut = document.createElement("main");
+  initializeTaskpaneForTest(signedOut);
+  assert.ok(signedOut.querySelector("#welcome-page"));
+});
+
+for (const provider of ["openai", "openrouter"] as const) {
+  test(`Switching Between ${provider} And Anthropic Replaces The Active Credential`, (context) => {
+    const manager = new ProviderManager();
+    const session = new ChatSession(manager);
+    context.after(() => session.signOut());
+    session.signIn(provider, "previous-provider-key");
+    const previous = manager.getProvider()!;
+    assert.ok(session.getSessionSnapshot().selectedModelId);
+    session.signIn("anthropic", "first-anthropic-key");
+    assert.equal(previous.keyStore.hasKey(), false);
+    session.signIn("anthropic", "replacement-key-5678");
+    const active = manager.getProvider()!;
+    assert.equal(active.keyStore.get(), "replacement-key-5678");
+    assert.deepEqual(session.getProviderStatus(), { provider: "anthropic", keySuffix: "5678" });
+    assert.equal(new ProviderManager().getProvider()?.keyStore.get(), "replacement-key-5678");
+    const snapshot = session.getSessionSnapshot();
+    assert.equal(snapshot.provider, "anthropic");
+    assert.deepEqual(snapshot.modelOptions, []);
+    assert.equal(snapshot.selectedModelId, undefined);
+    assert.equal(JSON.stringify(snapshot).includes("replacement-key-5678"), false);
+    session.signIn(provider, "next-provider-key");
+    assert.equal(active.keyStore.hasKey(), false);
+    assert.equal(new ProviderManager().getProvider()?.keyStore.get(), "next-provider-key");
+    assert.ok(session.getSessionSnapshot().selectedModelId);
+  });
+}
+
+test("Anthropic Inference Fails Locally For Both Request Paths", async (context) => {
+  const manager = new ProviderManager();
+  manager.signIn("anthropic", "anthropic-key");
+  context.after(() => manager.signOut());
+  const client = new InferenceClient(manager);
+  const fetchMock = context.mock.method(globalThis, "fetch", () => {
+    throw new Error("Unexpected network request.");
+  });
+  const body: OpenRouterRequestBody = {
+    model: "unused",
+    instructions: "",
+    input: [],
+    max_output_tokens: 1,
+  };
+  await assert.rejects(client.request(body), /Anthropic inference is not supported/);
+  await assert.rejects(
+    client.requestStreamEvents(body).next(),
+    /Anthropic inference is not supported/
+  );
+  assert.equal(fetchMock.mock.callCount(), 0);
 });
 
 test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (context) => {
