@@ -2,28 +2,19 @@ import type { OpenRouterRequestBody } from "./inference-client";
 
 export const openRouterMainModelOptions = [
   {
-    label: "GPT-6.1 Sol",
-    selectionKey: "gpt-6.1-sol",
+    label: "GPT-6.2 Sol",
+    selectionKey: "gpt-6.2-sol",
     config: {
-      model: "openai/gpt-6.1-sol:exacto",
+      model: "openai/gpt-6.2-sol:exacto",
       provider: { order: ["openai"], allow_fallbacks: false },
       reasoning: { effort: "medium" },
     },
   },
   {
-    label: "GPT-6 Sol",
-    selectionKey: "gpt-6-sol",
+    label: "GPT-6.2 Astra",
+    selectionKey: "gpt-6.2-astra",
     config: {
-      model: "openai/gpt-6-sol:exacto",
-      provider: { order: ["openai"], allow_fallbacks: false },
-      reasoning: { effort: "medium" },
-    },
-  },
-  {
-    label: "GPT-5.6 Sol",
-    selectionKey: "gpt-5.6-sol",
-    config: {
-      model: "openai/gpt-5.6-sol:exacto",
+      model: "openai/gpt-6.2-astra:exacto",
       provider: { order: ["openai"], allow_fallbacks: false },
       reasoning: { effort: "medium" },
     },
@@ -37,10 +28,10 @@ export const openRouterMainModelOptions = [
     },
   },
   {
-    label: "Claude Opus 4.8",
-    selectionKey: "claude-opus-4.8",
+    label: "Claude Opus 5.5",
+    selectionKey: "claude-opus-5.5",
     config: {
-      model: "anthropic/claude-opus-4.8:nitro",
+      model: "anthropic/claude-opus-5.5:nitro",
       reasoning: { effort: "medium" },
     },
   },
@@ -48,19 +39,14 @@ export const openRouterMainModelOptions = [
 
 export const openAiMainModelOptions = [
   {
-    label: "GPT-6.1 Sol",
-    selectionKey: "gpt-6.1-sol",
-    config: { model: "gpt-6.1-sol", reasoning: { effort: "medium" } },
+    label: "GPT-6.2 Sol",
+    selectionKey: "gpt-6.2-sol",
+    config: { model: "gpt-6.2-sol", reasoning: { effort: "medium" } },
   },
   {
-    label: "GPT-6 Sol",
-    selectionKey: "gpt-6-sol",
-    config: { model: "gpt-6-sol", reasoning: { effort: "medium" } },
-  },
-  {
-    label: "GPT-5.6 Sol",
-    selectionKey: "gpt-5.6-sol",
-    config: { model: "gpt-5.6-sol", reasoning: { effort: "medium" } },
+    label: "GPT-6.2 Astra",
+    selectionKey: "gpt-6.2-astra",
+    config: { model: "gpt-6.2-astra", reasoning: { effort: "medium" } },
   },
 ] as const;
 

@@ -170,7 +170,7 @@ test("Task pane publishes chat actions and retains pages across provider changes
   host.querySelector<HTMLInputElement>("#openai-api-key")!.value = "openai-5678";
   host.querySelector<HTMLFormElement>("#openai-key-form")!.requestSubmit();
   assert.match(host.querySelector(".account-menu-caption")!.textContent, /OpenAI · key …5678/);
-  assert.equal(host.querySelector<HTMLSelectElement>("#chat-model")!.options.length, 3);
+  assert.equal(host.querySelector<HTMLSelectElement>("#chat-model")!.options.length, 2);
   assert.equal(host.querySelector("#chat-input"), input);
   assert.equal(input.value, "Keep this draft");
 });
@@ -374,7 +374,7 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
   const input = mount.querySelector<HTMLTextAreaElement>("#chat-input")!;
   const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
   input.value = "Retained draft";
-  select.value = "openai/gpt-6.1-sol:exacto";
+  select.value = "openai/gpt-6.2-astra:exacto";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
   window.localStorage.setItem("open-workbook-ai-openrouter-api-key", "legacy-key");
   const clear = OpenrouterKeyStore.prototype.clear;
@@ -404,7 +404,7 @@ test("Menu Sign Out Closes Popover Before Clearing Keys And Retains Chat On Sign
   assert.equal(mount.querySelector('[aria-label="Menu"]'), trigger);
   assert.equal(menu.getAttribute("popover"), "auto");
   assert.equal(input.value, "Retained draft");
-  assert.equal(select.value, "openai/gpt-6.1-sol:exacto");
+  assert.equal(select.value, "openai/gpt-6.2-astra:exacto");
   assert.notEqual(mount.querySelector("#chat-page"), null);
   assert.equal(
     mount.querySelector(".account-menu-caption")!.textContent,
@@ -1207,12 +1207,11 @@ test("Provider Sign-In Switches The Retained Model Selector And Preserves Matchi
   const chat = mount.querySelector("#chat-page")!;
   const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
   assert.deepEqual(Array.from(select.options, (option) => option.value), [
-    "gpt-6.1-sol",
-    "gpt-6-sol",
-    "gpt-5.6-sol",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
   ]);
 
-  select.value = "gpt-6-sol";
+  select.value = "gpt-6.2-astra";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
   mount.querySelector<HTMLButtonElement>("#account-sign-out")!.click();
   openProviderPicker(mount);
@@ -1222,10 +1221,10 @@ test("Provider Sign-In Switches The Retained Model Selector And Preserves Matchi
   mount.querySelector<HTMLFormElement>("#openrouter-key-form")!.requestSubmit();
   assert.equal(mount.querySelector("#chat-page"), chat);
   assert.equal(mount.querySelector("#chat-model"), select);
-  assert.equal(select.value, "openai/gpt-6-sol:exacto");
-  assert.equal(select.options.length, 5);
+  assert.equal(select.value, "openai/gpt-6.2-astra:exacto");
+  assert.equal(select.options.length, 4);
 
-  select.value = "anthropic/claude-opus-4.8:nitro";
+  select.value = "anthropic/claude-opus-5.5:nitro";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
   mount.querySelector<HTMLButtonElement>("#account-sign-out")!.click();
   openProviderPicker(mount);
@@ -1233,8 +1232,8 @@ test("Provider Sign-In Switches The Retained Model Selector And Preserves Matchi
   mount.querySelector<HTMLInputElement>("#openai-api-key")!.value = "new-openai-key";
   mount.querySelector<HTMLFormElement>("#openai-key-form")!.requestSubmit();
   assert.equal(mount.querySelector("#chat-page"), chat);
-  assert.equal(select.value, "gpt-6.1-sol");
-  assert.equal(select.options.length, 3);
+  assert.equal(select.value, "gpt-6.2-sol");
+  assert.equal(select.options.length, 2);
 });
 
 test("Chat Input Submits Multiline Text Through Send And Plain Enter", (context) => {
@@ -1763,16 +1762,16 @@ test("ProviderManager Owns Sign-In, Model Selection, And Provider Request Settin
   manager.signIn("openrouter", "router-key");
   assert.equal(manager.getProvider()?.keyStore, routerStore);
   assert.equal(manager.getProvider()?.endpoint, "https://openrouter.ai/api/v1/responses");
-  assert.equal(manager.getModelOptions().length, 5);
-  assert.equal(manager.getModel().config.model, "openai/gpt-6.1-sol:exacto");
-  manager.setModel("openai/gpt-6-sol:exacto");
+  assert.equal(manager.getModelOptions().length, 4);
+  assert.equal(manager.getModel().config.model, "openai/gpt-6.2-sol:exacto");
+  manager.setModel("openai/gpt-6.2-astra:exacto");
 
   manager.signIn("openai", "openai-key");
   assert.equal(routerStore.hasKey(), false);
   assert.equal(manager.getProvider()?.keyStore, openAiStore);
   assert.equal(manager.getProvider()?.endpoint, "https://api.openai.com/v1/responses");
-  assert.equal(manager.getModelOptions().length, 3);
-  assert.equal(manager.getModel().config.model, "gpt-6-sol");
+  assert.equal(manager.getModelOptions().length, 2);
+  assert.equal(manager.getModel().config.model, "gpt-6.2-astra");
   assert.equal(manager.getPreprocessModelConfigs().detection.model, "gpt-5.6-sol");
 
   manager.signOut();
@@ -1792,7 +1791,7 @@ test("ChatSession Returns Recoverable Error State And Keeps Credentials Out Of S
   });
   assert.equal(session.getProviderStatus(), undefined);
   session.signIn("openrouter", "session-router-secret");
-  session.setModel("openai/gpt-6-sol:exacto");
+  session.setModel("openai/gpt-6.2-astra:exacto");
   assert.equal(routerStore.get(), "session-router-secret");
   assert.deepEqual(session.getProviderStatus(), { provider: "openrouter", keySuffix: "cret" });
   context.mock.method(
@@ -1827,13 +1826,13 @@ test("ChatSession Returns Recoverable Error State And Keeps Credentials Out Of S
   session.signIn("openai", "session-openai-secret");
   const signedIn = session.getSessionSnapshot();
   assert.equal(signedIn.provider, "openai");
-  assert.equal(signedIn.selectedModelId, "gpt-6-sol");
+  assert.equal(signedIn.selectedModelId, "gpt-6.2-astra");
   assert.equal(openAiStore.get(), "session-openai-secret");
   assert.deepEqual(session.getProviderStatus(), { provider: "openai", keySuffix: "cret" });
   assert.equal(JSON.stringify(signedIn).includes("session-openai-secret"), false);
   assert.equal(JSON.stringify(updates).includes("session-router-secret"), false);
   session.resetChat();
-  assert.equal(session.getSessionSnapshot().selectedModelId, "gpt-6-sol");
+  assert.equal(session.getSessionSnapshot().selectedModelId, "gpt-6.2-astra");
   session.signOut();
   assert.equal(openAiStore.hasKey(), false);
 });
@@ -1855,35 +1854,34 @@ test("Native Model Select Retains Selection Through Review And Clear", async (co
   context.after(() => mount.remove());
   const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
 
-  assert.equal(select.value, "openai/gpt-6.1-sol:exacto");
+  assert.equal(select.value, "openai/gpt-6.2-sol:exacto");
   assert.equal(select.parentElement!.previousElementSibling!.id, "chat-input");
   assert.deepEqual(
     Array.from(select.options, (option) => option.value),
     [
-      "openai/gpt-6.1-sol:exacto",
-      "openai/gpt-6-sol:exacto",
-      "openai/gpt-5.6-sol:exacto",
+      "openai/gpt-6.2-sol:exacto",
+      "openai/gpt-6.2-astra:exacto",
       "anthropic/claude-sonnet-5.5:nitro",
-      "anthropic/claude-opus-4.8:nitro",
+      "anthropic/claude-opus-5.5:nitro",
     ]
   );
-  select.value = "anthropic/claude-opus-4.8:nitro";
+  select.value = "anthropic/claude-opus-5.5:nitro";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
-  assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
+  assert.equal(select.value, "anthropic/claude-opus-5.5:nitro");
 
   const { chatSnapshot } = chatWindow.app.contentState;
   chatSnapshot.set({ ...chatSnapshot.get(), canSubmit: false, canReview: true });
   assert.equal(mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, true);
   assert.equal(mount.querySelector<HTMLElement>(".chat-review-footer")!.hidden, false);
-  assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
+  assert.equal(select.value, "anthropic/claude-opus-5.5:nitro");
   await runChatButtonForTest(chatWindow, "#chat-clear");
-  assert.equal(select.value, "anthropic/claude-opus-4.8:nitro");
+  assert.equal(select.value, "anthropic/claude-opus-5.5:nitro");
   assert.equal(mount.querySelector<HTMLFormElement>("#chat-form")!.hidden, false);
 
   const newChatWindow = createChatWindowForTest(createWorkbook().excelApi, openrouterKeyStore);
   assert.equal(
     newChatWindow.mount.querySelector<HTMLSelectElement>("#chat-model")!.value,
-    "openai/gpt-6.1-sol:exacto"
+    "openai/gpt-6.2-sol:exacto"
   );
 });
 
@@ -1908,12 +1906,12 @@ test("Selecting A Model In Chat Sends It With The Next Main Request", async () =
   try {
     const mount = chatWindow.mount;
     const select = mount.querySelector<HTMLSelectElement>("#chat-model")!;
-    select.value = "openai/gpt-6-sol:exacto";
+    select.value = "openai/gpt-6.2-astra:exacto";
     select.dispatchEvent(new window.Event("change", { bubbles: true }));
     await submitChatMessageForTest(chatWindow, "Summarize the sheet.");
     assert.deepEqual(
       mocks.requests.map(({ model }) => model),
-      ["openai/gpt-6-sol:exacto"]
+      ["openai/gpt-6.2-astra:exacto"]
     );
   } finally {
     mocks.restore();
@@ -3064,7 +3062,7 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
   });
 
   try {
-    providerManager.setModel("anthropic/claude-opus-4.8:nitro");
+    providerManager.setModel("anthropic/claude-opus-5.5:nitro");
     for await (const _event of manager.runMainQueryPrompt("Explain.", 1, sheet, [])) {
       // Consume the streamed completion.
     }
@@ -3083,7 +3081,7 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
     ])) {
       // Consume the streamed completion.
     }
-    providerManager.setModel("openai/gpt-6-sol:exacto");
+    providerManager.setModel("openai/gpt-6.2-astra:exacto");
     await manager.runScenarioComparisonPrompt(
       "Compare.",
       sheet,
@@ -3094,14 +3092,14 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
     for await (const _event of manager.runFormulaInference(sheet, ["A1"])) {
       // Consume preprocessing without a proposed edit.
     }
-    providerManager.setModel("openai/gpt-6.1-sol:exacto");
+    providerManager.setModel("openai/gpt-6.2-sol:exacto");
     await manager.runUpdateAnalysisPrompt("Analyze.", sheet, sheet, []);
 
     assert.deepEqual(
       mocks.requests.map(({ model, provider, reasoning }) => ({ model, provider, reasoning })),
       [
         {
-          model: "anthropic/claude-opus-4.8:nitro",
+          model: "anthropic/claude-opus-5.5:nitro",
           provider: undefined,
           reasoning: { effort: "medium" },
         },
@@ -3111,7 +3109,7 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
           reasoning: { effort: "medium" },
         },
         {
-          model: "openai/gpt-6-sol:exacto",
+          model: "openai/gpt-6.2-astra:exacto",
           provider: { order: ["openai"], allow_fallbacks: false },
           reasoning: { effort: "medium" },
         },
@@ -3121,7 +3119,7 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
           reasoning: { effort: "medium" },
         },
         {
-          model: "openai/gpt-6.1-sol:exacto",
+          model: "openai/gpt-6.2-sol:exacto",
           provider: { order: ["openai"], allow_fallbacks: false },
           reasoning: { effort: "medium" },
         },
@@ -3490,7 +3488,7 @@ test("OpenAI Clarification Continues Without Replaying Reasoning Items", async (
     requests[1].input.map((item) => ("type" in item ? item.type : item.role)),
     ["user", "function_call", "function_call_output"]
   );
-  assert.equal(requests.every((request) => request.model === "gpt-6.1-sol"), true);
+  assert.equal(requests.every((request) => request.model === "gpt-6.2-sol"), true);
 });
 
 test("OpenAI Comparison And Post-Edit Analysis Use The Selected Native Model", async (context) => {
@@ -3518,7 +3516,7 @@ test("OpenAI Comparison And Post-Edit Analysis Use The Selected Native Model", a
   });
   const providerManager = new ProviderManager(openrouterStore, openAiStore);
   const manager = new LLMManager(providerManager);
-  providerManager.setModel("gpt-6-sol");
+  providerManager.setModel("gpt-6.2-astra");
   const sheet = createRestoreManagerSheet("Sheet1");
 
   await manager.runScenarioComparisonPrompt(
@@ -3530,8 +3528,8 @@ test("OpenAI Comparison And Post-Edit Analysis Use The Selected Native Model", a
   );
   await manager.runUpdateAnalysisPrompt("Analyze.", sheet, sheet, []);
   assert.deepEqual(requests.map(({ model, provider }) => ({ model, provider })), [
-    { model: "gpt-6-sol", provider: undefined },
-    { model: "gpt-6-sol", provider: undefined },
+    { model: "gpt-6.2-astra", provider: undefined },
+    { model: "gpt-6.2-astra", provider: undefined },
   ]);
 });
 
