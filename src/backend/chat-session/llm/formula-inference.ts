@@ -41,7 +41,7 @@ export function formatFormulaInferenceRegionResult(
 Generated ${cellEditCount} formula edits.`;
 }
 
-export const openRouterPreprocessModelConfigs = {
+export const openRouterFormulaInferenceModelConfigs = {
   detection: {
     model: "openai/gpt-5.6-sol:exacto",
     provider: { order: ["openai"], allow_fallbacks: false },
@@ -54,12 +54,12 @@ export const openRouterPreprocessModelConfigs = {
   },
 };
 
-export const openAiPreprocessModelConfigs = {
+export const openAiFormulaInferenceModelConfigs = {
   detection: { model: "gpt-5.6-sol", reasoning: { effort: "medium" } },
   inference: { model: "gpt-5.6-terra", reasoning: { effort: "medium" } },
 };
 
-export const anthropicPreprocessModelConfigs = {
+export const anthropicFormulaInferenceConfigs = {
   detection: { model: "claude-sonnet-5-5", reasoning: { effort: "medium" } },
   inference: { model: "claude-opus-5-5", reasoning: { effort: "medium" } },
 };

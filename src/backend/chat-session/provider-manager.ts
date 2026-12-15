@@ -9,9 +9,9 @@ import {
   openRouterMainModelOptions,
 } from "./llm/main-model-options";
 import {
-  anthropicPreprocessModelConfigs,
-  openAiPreprocessModelConfigs,
-  openRouterPreprocessModelConfigs,
+  anthropicFormulaInferenceConfigs,
+  openAiFormulaInferenceModelConfigs,
+  openRouterFormulaInferenceModelConfigs,
 } from "./llm/formula-inference";
 
 type SignedInProvider =
@@ -132,11 +132,11 @@ export class ProviderManager {
   getPreprocessModelConfigs() {
     const provider = this.getProvider()?.provider;
     if (provider === "openai") {
-      return openAiPreprocessModelConfigs;
+      return openAiFormulaInferenceModelConfigs;
     } else if (provider === "openrouter") {
-      return openRouterPreprocessModelConfigs;
+      return openRouterFormulaInferenceModelConfigs;
     } else if (provider === "anthropic") {
-      return anthropicPreprocessModelConfigs;
+      return anthropicFormulaInferenceConfigs;
     }
     throw new Error("Sign in before sending a request.");
   }
