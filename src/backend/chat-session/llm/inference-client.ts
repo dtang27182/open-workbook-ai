@@ -1,7 +1,11 @@
-/* global AbortController, AbortSignal, console, fetch, ReadableStream, Response, TextDecoder */
+/* global AbortController, AbortSignal, console, fetch, ReadableStream */
 
-import { createParser } from "eventsource-parser";
-
+import { readServerSentEventData } from "./server-sent-events";
+import {
+  buildAnthropicRequest,
+  normalizeAnthropicMessage,
+  readAnthropicStream,
+} from "./anthropic-messages";
 import type { ModelSpreadsheetResponse } from "./llm-manager";
 import { ProviderManager } from "../provider-manager";
 
@@ -13,6 +17,7 @@ export type OpenRouterFunctionCall = {
   call_id: string;
   name: "ask_clarifying_question";
   arguments: string;
+  providerMetadata?: Readonly<Record<string, unknown>>;
 };
 
 export type OpenRouterFunctionCallOutput = {
@@ -98,9 +103,10 @@ export class InferenceClient {
     const signal = this.startCancellableRequest();
     const requestStartTime = Date.now();
     try {
-      const response = await this.sendRequestToProvider(requestBody, signal);
-      const result = await response.json();
+      const { provider, response } = await this.sendRequestToProvider(requestBody, signal);
+      const payload = await response.json();
       signal.throwIfAborted();
+      const result = provider === "anthropic" ? normalizeAnthropicMessage(payload) : payload;
       logInferenceResponse(result);
       console.log("Inference request duration (s):", (Date.now() - requestStartTime) / 1000);
       if (result.status === "failed") {
@@ -123,9 +129,13 @@ export class InferenceClient {
     const streamingRequestBody = { ...requestBody, stream: true };
     const requestStartTime = Date.now();
     try {
-      const response = await this.sendRequestToProvider(streamingRequestBody, signal);
+      const { provider, response } = await this.sendRequestToProvider(streamingRequestBody, signal);
+      const events =
+        provider === "anthropic"
+          ? readAnthropicStream(response.body!)
+          : readOpenRouterStream(response.body!);
 
-      for await (const event of readOpenRouterStream(response.body!)) {
+      for await (const event of events) {
         signal.throwIfAborted();
         if (event.type === "complete") {
           logInferenceResponse(event.response);
@@ -144,37 +154,53 @@ export class InferenceClient {
     return this.activeController.signal;
   }
 
-  private async sendRequestToProvider(
-    requestBody: OpenRouterRequestBody,
-    signal: AbortSignal
-  ): Promise<Response> {
+  private async sendRequestToProvider(requestBody: OpenRouterRequestBody, signal: AbortSignal) {
     const active = this.providerManager.getProvider();
     if (active === undefined) {
       throw new Error("Sign in before sending a request.");
-    } else if (active.provider === "anthropic") {
-      throw new Error("Anthropic inference is not supported.");
     }
-    logInferenceRequest(requestBody, active.displayName);
+    const apiKey = active.keyStore.get();
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const responsesBody = { ...requestBody, input: requestBody.input.map(responsesInputItem) };
+    let body: object;
+    if (active.provider === "anthropic") {
+      headers["x-api-key"] = apiKey;
+      headers["anthropic-version"] = "2026-10-21";
+      headers["anthropic-dangerous-direct-browser-access"] = "true";
+      body = buildAnthropicRequest(requestBody);
+    } else if (active.provider === "openai" || active.provider === "openrouter") {
+      headers.Authorization = `Bearer ${apiKey}`;
+      body = responsesBody;
+    }
+    logInferenceRequest(responsesBody, active.displayName);
     const response = await fetch(active.endpoint, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${active.keyStore.get()}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(requestBody),
+      headers,
+      body: JSON.stringify(body),
       signal,
     });
     signal.throwIfAborted();
 
     if (response.status === 401) {
-      this.providerManager.signOut();
+      if (active.keyStore.hasKey() && active.keyStore.get() === apiKey) {
+        active.keyStore.clear();
+      }
       throw new Error(`${active.displayName} rejected the API key.`);
     } else if (!response.ok) {
       const result = await response.json();
       throw new Error(result.error?.message || `${active.displayName} request failed.`);
     }
 
-    return response;
+    return { provider: active.provider, response };
+  }
+}
+
+function responsesInputItem(item: OpenRouterInputItem): OpenRouterInputItem {
+  if ("type" in item && item.type === "function_call") {
+    const { type, id, call_id, name, arguments: args } = item;
+    return { type, id, call_id, name, arguments: args };
+  } else {
+    return item;
   }
 }
 
@@ -187,62 +213,44 @@ function logInferenceRequest(requestBody: OpenRouterRequestBody, providerName: s
 function logInferenceResponse(responseBody: OpenRouterResponseBody) {
   const { output, ...responseMetadata } = responseBody;
   console.info("Inference response:", responseMetadata);
-  console.dir({ inferenceResponseOutput: output });
+  console.dir({
+    inferenceResponseOutput: output?.map((item) =>
+      "name" in item && item.type === "function_call" ? responsesInputItem(item) : item
+    ),
+  });
 }
 
 async function* readOpenRouterStream(
   body: ReadableStream<Uint8Array>
 ): AsyncGenerator<OpenRouterStreamResultEvent> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
   let outputText = "";
   let functionCall: OpenRouterFunctionCall | undefined;
   let completed = false;
   let completedResponse: OpenRouterResponseBody | undefined;
-  const outputTextEvents: string[] = [];
-  const parser = createParser({
-    onEvent(event) {
-      const streamEvent = parseOpenRouterStreamEvent(event.data);
-      if (!streamEvent) {
-        return;
-      }
-      if (streamEvent.error) {
-        throw new Error(streamEvent.error.message || "OpenRouter request failed.");
-      }
-      if (streamEvent.type === "response.failed") {
-        throw new Error(streamEvent.response?.error?.message || "Inference request failed.");
-      } else if (streamEvent.type === "response.incomplete") {
-        throw new Error(
-          streamEvent.response?.incomplete_details?.reason || "Inference response was incomplete."
-        );
-      } else if (streamEvent.type === "response.completed") {
-        completed = true;
-        completedResponse = streamEvent.response;
-      }
-      const textDelta = extractStreamOutputText(streamEvent);
-      functionCall = updateStreamFunctionCall(functionCall, streamEvent);
-      if (textDelta) {
-        outputText += textDelta;
-        outputTextEvents.push(outputText);
-      }
-    },
-  });
-
-  let streamEnded = false;
-  try {
-    while (!streamEnded) {
-      const readResult = await reader.read();
-      streamEnded = readResult.done;
-      parser.feed(decoder.decode(readResult.value, { stream: !streamEnded }));
-      while (outputTextEvents.length > 0) {
-        yield { type: "output_text", outputText: outputTextEvents.shift()! };
-      }
+  for await (const data of readServerSentEventData(body)) {
+    const streamEvent = parseOpenRouterStreamEvent(data);
+    if (!streamEvent) {
+      continue;
     }
-  } finally {
-    if (!streamEnded) {
-      void reader.cancel().catch(() => {});
+    if (streamEvent.error) {
+      throw new Error(streamEvent.error.message || "OpenRouter request failed.");
     }
-    reader.releaseLock();
+    if (streamEvent.type === "response.failed") {
+      throw new Error(streamEvent.response?.error?.message || "Inference request failed.");
+    } else if (streamEvent.type === "response.incomplete") {
+      throw new Error(
+        streamEvent.response?.incomplete_details?.reason || "Inference response was incomplete."
+      );
+    } else if (streamEvent.type === "response.completed") {
+      completed = true;
+      completedResponse = streamEvent.response;
+    }
+    const textDelta = extractStreamOutputText(streamEvent);
+    functionCall = updateStreamFunctionCall(functionCall, streamEvent);
+    if (textDelta) {
+      outputText += textDelta;
+      yield { type: "output_text", outputText };
+    }
   }
 
   if (!completed) {

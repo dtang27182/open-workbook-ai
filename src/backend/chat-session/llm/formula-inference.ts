@@ -59,6 +59,11 @@ export const openAiPreprocessModelConfigs = {
   inference: { model: "gpt-5.6-terra", reasoning: { effort: "medium" } },
 };
 
+export const anthropicPreprocessModelConfigs = {
+  detection: { model: "claude-sonnet-5-5", reasoning: { effort: "medium" } },
+  inference: { model: "claude-opus-5-5", reasoning: { effort: "medium" } },
+};
+
 const formulaInferenceRequestIntervalMs = 5;
 
 export const formulaDetectionInstructions =

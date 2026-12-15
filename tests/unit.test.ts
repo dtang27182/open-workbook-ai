@@ -715,6 +715,7 @@ test("Anthropic Key Entry Opens Chat, Restores The Account On Reload, And Signs 
       pane.querySelector(".account-menu-caption")!.textContent,
       "Signed in to Anthropic · key …1234"
     );
+    assert.equal(pane.querySelector<HTMLSelectElement>("#chat-model")!.value, "claude-sonnet-5-5");
     assert.equal(pane.innerHTML.includes("anthropic-key-1234"), false);
   }
   assert.equal(fetchMock.mock.callCount(), 0);
@@ -745,8 +746,11 @@ for (const provider of ["openai", "openrouter"] as const) {
     assert.equal(new ProviderManager().getProvider()?.keyStore.get(), "replacement-key-5678");
     const snapshot = session.getSessionSnapshot();
     assert.equal(snapshot.provider, "anthropic");
-    assert.deepEqual(snapshot.modelOptions, []);
-    assert.equal(snapshot.selectedModelId, undefined);
+    assert.deepEqual(
+      snapshot.modelOptions.map((option) => option.modelId),
+      ["claude-sonnet-5-5", "claude-opus-5-5"]
+    );
+    assert.equal(snapshot.selectedModelId, "claude-sonnet-5-5");
     assert.equal(JSON.stringify(snapshot).includes("replacement-key-5678"), false);
     session.signIn(provider, "next-provider-key");
     assert.equal(active.keyStore.hasKey(), false);
@@ -755,26 +759,329 @@ for (const provider of ["openai", "openrouter"] as const) {
   });
 }
 
-test("Anthropic Inference Fails Locally For Both Request Paths", async (context) => {
-  const manager = new ProviderManager();
-  manager.signIn("anthropic", "anthropic-key");
-  context.after(() => manager.signOut());
-  const client = new InferenceClient(manager);
-  const fetchMock = context.mock.method(globalThis, "fetch", () => {
-    throw new Error("Unexpected network request.");
-  });
-  const body: OpenRouterRequestBody = {
-    model: "unused",
-    instructions: "",
-    input: [],
-    max_output_tokens: 1,
-  };
-  await assert.rejects(client.request(body), /Anthropic inference is not supported/);
-  await assert.rejects(
-    client.requestStreamEvents(body).next(),
-    /Anthropic inference is not supported/
+function anthropicStream(...events: object[]) {
+  return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
+}
+
+function anthropicQuestion(id: string, question: string) {
+  return anthropicStream(
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "thinking", thinking: "", signature: "" },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "signature_delta", signature: id + "-signature" },
+    },
+    { type: "content_block_stop", index: 0 },
+    {
+      type: "content_block_start",
+      index: 1,
+      content_block: { type: "text", text: "Clarification needed." },
+    },
+    { type: "content_block_stop", index: 1 },
+    {
+      type: "content_block_start",
+      index: 2,
+      content_block: { type: "tool_use", id, name: "ask_clarifying_question", input: {} },
+    },
+    {
+      type: "content_block_delta",
+      index: 2,
+      delta: { type: "input_json_delta", partial_json: '{"question":' },
+    },
+    {
+      type: "content_block_delta",
+      index: 2,
+      delta: { type: "input_json_delta", partial_json: JSON.stringify(question) + "}" },
+    },
+    { type: "content_block_stop", index: 2 },
+    { type: "message_delta", delta: { stop_reason: "tool_use" } },
+    { type: "message_stop" }
   );
-  assert.equal(fetchMock.mock.callCount(), 0);
+}
+
+test("Anthropic Replays Two Clarifications And Streams The Resulting Edit", async (context) => {
+  const providers = new ProviderManager();
+  providers.signIn("anthropic", "anthropic-key");
+  context.after(() => providers.signOut());
+  const manager = new LLMManager(providers);
+  const sheet = createRestoreManagerSheet("Sheet1");
+  const questions = ["Which year?", "Which region?"];
+  const answers = ["FY2028", "West"];
+  const requests = [];
+  const fetch = context.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.anthropic.com/v1/messages");
+    assert.equal(new Headers(init.headers).get("x-api-key"), "anthropic-key");
+    assert.equal(new Headers(init.headers).get("anthropic-version"), "2026-10-21");
+    assert.equal(
+      new Headers(init.headers).get("anthropic-dangerous-direct-browser-access"),
+      "true"
+    );
+    const request = JSON.parse(init.body);
+    requests.push(request);
+    assert.equal(request.model, "claude-sonnet-5-5");
+    assert.ok(request.system);
+    assert.equal(request.max_tokens, 32000);
+    assert.equal(request.stream, true);
+    assert.equal(request.output_config.format.schema.properties.shouldEditSheet.type, "boolean");
+    assert.deepEqual(request.tools[0].input_schema.required, ["question"]);
+    assert.deepEqual(request.tool_choice, { type: "auto", disable_parallel_tool_use: true });
+    if (requests.length <= 2) {
+      return anthropicQuestion("tool-" + requests.length, questions[requests.length - 1]);
+    } else {
+      const text = createSpreadsheetEditResponse().output[0].content[0].text;
+      const split = text.indexOf("column headers");
+      return anthropicStream(
+        { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: text.slice(0, split) },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: text.slice(split) },
+        },
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+        { type: "message_stop" }
+      );
+    }
+  });
+  let events = await collectEvents(manager.runMainQueryPrompt("Edit the forecast.", 1, sheet, []));
+  for (const [index, answer] of answers.entries()) {
+    const clarification = events.at(-1)!;
+    assert.equal(clarification.type, "clarification_requested");
+    assert.equal(clarification.question, questions[index]);
+    events = await collectEvents(
+      manager.runClarificationResponsePrompt(
+        answer,
+        1,
+        clarification.updatedLlmConversationMessages
+      )
+    );
+    const id = "tool-" + (index + 1);
+    const messages = requests[index + 1].messages;
+    assert.deepEqual(messages.slice(0, -2), requests[index].messages);
+    assert.deepEqual(messages.slice(-2), [
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "", signature: id + "-signature" },
+          { type: "text", text: "Clarification needed." },
+          {
+            type: "tool_use",
+            id,
+            name: "ask_clarifying_question",
+            input: { question: questions[index] },
+          },
+        ],
+      },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: answer }] },
+    ]);
+  }
+  assert.deepEqual(
+    events.filter((event) => event.type === "partial_response").map((event) => event.text),
+    ["Lowercased the ", "Lowercased the column headers."]
+  );
+  const completion = events.at(-1)!;
+  assert.equal(completion.type, "complete");
+  assert.equal(completion.reply.cellEdits.length, 2);
+
+  fetch.mock.mockImplementation(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(
+      body.messages.some((msg) => JSON.stringify(msg).includes("-signature")),
+      false
+    );
+    assert.equal(body.output_config.format, undefined);
+    assert.deepEqual(body.tool_choice, { type: "none" });
+    assert.equal(body.tools[0].name, "ask_clarifying_question");
+    return new Response(
+      JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: "Updated." }] })
+    );
+  });
+  assert.equal(
+    await manager.runUpdateAnalysisPrompt(
+      "Analyze.",
+      sheet,
+      sheet,
+      completion.updatedLlmConversationMessages
+    ),
+    "Updated."
+  );
+
+  providers.setModel("claude-opus-5-5");
+  const comparison = { cellEdits: [], analysis: "West sales increased." };
+  fetch.mock.mockImplementation(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.model, "claude-opus-5-5");
+    assert.deepEqual(body.output_config.format.schema.required, ["cellEdits", "analysis"]);
+    return new Response(
+      JSON.stringify({
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: JSON.stringify(comparison) }],
+      })
+    );
+  });
+  assert.deepEqual(
+    await manager.runScenarioComparisonPrompt(
+      "Compare.",
+      sheet,
+      createRestoreManagerSheet("Scenario 1"),
+      [{ purpose: "Output", address: "A1:A1" }],
+      completion.updatedLlmConversationMessages
+    ),
+    comparison
+  );
+
+  providers.signIn("openai", "openai-key");
+  fetch.mock.mockImplementation(async (_url, init) => {
+    const { input } = JSON.parse(init.body);
+    assert.equal(input.filter((item) => item.type === "function_call").length, 2);
+    assert.equal(JSON.stringify(input).includes("providerMetadata"), false);
+    return new Response(JSON.stringify(createOutputTextResponse("Updated.")));
+  });
+  await manager.runUpdateAnalysisPrompt(
+    "Analyze.",
+    sheet,
+    sheet,
+    completion.updatedLlmConversationMessages
+  );
+});
+
+test("Anthropic Formula Detection And Generation Use Their Native Models", async (context) => {
+  const providers = new ProviderManager();
+  providers.signIn("anthropic", "formula-key");
+  providers.setModel("claude-opus-5-5");
+  context.after(() => providers.signOut());
+  const models: string[] = [];
+  context.mock.method(globalThis, "fetch", async (_url, init) => {
+    const body = JSON.parse(init.body);
+    models.push(body.model);
+    assert.equal(body.output_config.format.type, "json_schema");
+    assert.equal(body.stream, undefined);
+    const result =
+      models.length === 1
+        ? {
+            shouldInferFormulas: true,
+            confidence: "high",
+            summary: "One region.",
+            regions: [
+              {
+                targetRange: "A1",
+                structure: "single",
+                sourceRanges: [],
+                relationship: "Test",
+                evidenceCells: ["A1"],
+              },
+            ],
+          }
+        : { functionSource: "function generateFormulaEdits() { return []; }" };
+    return new Response(
+      JSON.stringify({
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: JSON.stringify(result) }],
+      })
+    );
+  });
+  const manager = new LLMManager(providers);
+  const events = await collectEvents(
+    manager.runFormulaInference(createRestoreManagerSheet("Sheet1"), ["A1"])
+  );
+  assert.deepEqual(models, ["claude-haiku-5-5", "claude-sonnet-5-5"]);
+  assert.equal(events.at(-1)?.type, "complete");
+});
+
+test("Anthropic Rejects Incomplete Results And Clears Only A Rejected Key", async (context) => {
+  const providers = new ProviderManager();
+  providers.signIn("anthropic", "test-key");
+  context.after(() => providers.signOut());
+  const client = new InferenceClient(providers);
+  const fetch = context.mock.method(globalThis, "fetch", async () => new Response());
+  for (const reason of ["refusal", "max_tokens", "model_context_window_exceeded"]) {
+    fetch.mock.mockImplementation(
+      async () => new Response(JSON.stringify({ stop_reason: reason, content: [] }))
+    );
+    await assert.rejects(client.request(createClientRequest()), new RegExp(reason));
+    fetch.mock.mockImplementation(async () =>
+      anthropicStream(
+        { type: "message_delta", delta: { stop_reason: reason } },
+        { type: "message_stop" }
+      )
+    );
+    await assert.rejects(
+      collectEvents(client.requestStreamEvents(createClientRequest())),
+      new RegExp(reason)
+    );
+  }
+  fetch.mock.mockImplementation(async () =>
+    anthropicStream({ type: "message_delta", delta: { stop_reason: "end_turn" } })
+  );
+  await assert.rejects(
+    collectEvents(client.requestStreamEvents(createClientRequest())),
+    /ended before completion/
+  );
+  fetch.mock.mockImplementation(async () =>
+    anthropicStream({ type: "error", error: { message: "Overloaded" } })
+  );
+  await assert.rejects(
+    collectEvents(client.requestStreamEvents(createClientRequest())),
+    /Overloaded/
+  );
+  assert.equal(providers.getProvider()?.provider, "anthropic");
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  await assert.rejects(client.request(createClientRequest()), /Anthropic rejected the API key/);
+  assert.equal(providers.getProvider(), undefined);
+});
+
+test("Anthropic Stream Uses The Dispatched Provider And Supports Cancellation", async (context) => {
+  const providers = new ProviderManager();
+  providers.signIn("anthropic", "stream-key");
+  context.after(() => providers.signOut());
+  const client = new InferenceClient(providers);
+  const fetch = context.mock.method(globalThis, "fetch", async () => {
+    providers.signIn("openai", "next-provider-key");
+    return anthropicStream(
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "North " } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "America" } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "end_turn" } },
+      { type: "message_stop" }
+    );
+  });
+  assert.deepEqual(await collectEvents(client.requestStreamEvents(createClientRequest())), [
+    { type: "output_text", outputText: "North " },
+    { type: "output_text", outputText: "North America" },
+    { type: "complete", response: createOutputTextResponse("North America") },
+  ]);
+  providers.signIn("anthropic", "stream-key");
+  fetch.mock.mockImplementation(
+    async (_url, init) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Partial"}}\n\n'
+              )
+            );
+            init.signal.addEventListener("abort", () => controller.error(init.signal.reason), {
+              once: true,
+            });
+          },
+        })
+      )
+  );
+  const stream = client.requestStreamEvents(createClientRequest());
+  assert.deepEqual((await stream.next()).value, { type: "output_text", outputText: "Partial" });
+  client.cancelActiveRequest();
+  await assert.rejects(stream.next(), /Inference request canceled/);
+  assert.equal(providers.getProvider()?.provider, "anthropic");
 });
 
 test("OpenAI Save Requires A Nonempty Trimmed Key Without Calling A Provider", (context) => {
@@ -1144,11 +1451,13 @@ test("ChatSession Continues Clarifications And Creates Scenarios", async (contex
         updatedLlmConversationMessages: [
           { role: "user", text: "Create a scenario.", workflowId },
           {
-            type: "function_call",
-            id: "question",
-            callId: "question-call",
-            name: "ask_clarifying_question",
-            arguments: JSON.stringify({ question: "Which units?" }),
+            toolCall: {
+              type: "function_call",
+              id: "question",
+              call_id: "question-call",
+              name: "ask_clarifying_question",
+              arguments: JSON.stringify({ question: "Which units?" }),
+            },
             workflowId,
           },
         ],
@@ -2610,11 +2919,13 @@ test("LLM Manager Continues A Pending Clarification", async () => {
   const history: LlmConversationHistory = [
     { role: "user", text: "Update the forecast.", workflowId: 3 },
     {
-      type: "function_call",
-      id: "tool-1",
-      callId: "call-1",
-      name: "ask_clarifying_question",
-      arguments: JSON.stringify({ question: "Which period?" }),
+      toolCall: {
+        type: "function_call",
+        id: "tool-1",
+        call_id: "call-1",
+        name: "ask_clarifying_question",
+        arguments: JSON.stringify({ question: "Which period?" }),
+      },
       workflowId: 3,
     },
   ];
@@ -2760,11 +3071,13 @@ test("Selected Model Configures Each Main Request Without Changing Preprocessing
     providerManager.setModel("anthropic/claude-sonnet-5.5:nitro");
     for await (const _event of manager.runClarificationResponsePrompt("FY2028", 1, [
       {
-        type: "function_call",
-        id: "tool-1",
-        callId: "call-1",
-        name: "ask_clarifying_question",
-        arguments: JSON.stringify({ question: "Which period?" }),
+        toolCall: {
+          type: "function_call",
+          id: "tool-1",
+          call_id: "call-1",
+          name: "ask_clarifying_question",
+          arguments: JSON.stringify({ question: "Which period?" }),
+        },
         workflowId: 1,
       },
     ])) {

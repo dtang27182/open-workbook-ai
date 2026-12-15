@@ -64,7 +64,21 @@ export const openAiMainModelOptions = [
   },
 ] as const;
 
+export const anthropicMainModelOptions = [
+  {
+    label: "Claude Sonnet 5.5",
+    selectionKey: "claude-sonnet-5.5",
+    config: { model: "claude-sonnet-5-5", reasoning: { effort: "medium" } },
+  },
+  {
+    label: "Claude Opus 5.5",
+    selectionKey: "claude-opus-5.5",
+    config: { model: "claude-opus-5-5", reasoning: { effort: "medium" } },
+  },
+] as const;
+
 export type MainModelOption =
+  | (typeof anthropicMainModelOptions)[number]
   | (typeof openRouterMainModelOptions)[number]
   | (typeof openAiMainModelOptions)[number];
 export type MainModelConfig = Pick<OpenRouterRequestBody, "model" | "provider" | "reasoning">;

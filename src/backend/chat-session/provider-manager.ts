@@ -4,10 +4,12 @@ import { AnthropicKeyStore } from "./auth/anthropic-key-store";
 import type { MainModelId, ModelProvider } from "./chat-session";
 import {
   type MainModelOption,
+  anthropicMainModelOptions,
   openAiMainModelOptions,
   openRouterMainModelOptions,
 } from "./llm/main-model-options";
 import {
+  anthropicPreprocessModelConfigs,
   openAiPreprocessModelConfigs,
   openRouterPreprocessModelConfigs,
 } from "./llm/formula-inference";
@@ -23,7 +25,7 @@ type SignedInProvider =
   | {
       provider: "anthropic";
       keyStore: AnthropicKeyStore;
-      endpoint?: undefined;
+      endpoint: string;
       displayName: "Anthropic";
     };
 
@@ -41,10 +43,7 @@ export class ProviderManager {
     this.openrouterKeyStore = openrouterKeyStore;
     this.openAiKeyStore = openAiKeyStore;
     this.anthropicKeyStore = anthropicKeyStore;
-    const active = this.getProvider();
-    if (active !== undefined) {
-      this.selectModelForProvider(active.provider);
-    }
+    this.selectModelForProvider();
   }
 
   signIn(provider: ModelProvider, apiKey: string): void {
@@ -61,7 +60,7 @@ export class ProviderManager {
       this.openAiKeyStore.clear();
       this.openrouterKeyStore.clear();
     }
-    this.selectModelForProvider(provider);
+    this.selectModelForProvider();
   }
 
   signOut(): void {
@@ -93,6 +92,7 @@ export class ProviderManager {
       configured.push({
         provider: "anthropic",
         keyStore: this.anthropicKeyStore,
+        endpoint: "https://api.anthropic.com/v1/messages",
         displayName: "Anthropic",
       });
     }
@@ -123,6 +123,8 @@ export class ProviderManager {
       return openAiMainModelOptions;
     } else if (provider === "openrouter") {
       return openRouterMainModelOptions;
+    } else if (provider === "anthropic") {
+      return anthropicMainModelOptions;
     }
     return [];
   }
@@ -133,22 +135,15 @@ export class ProviderManager {
       return openAiPreprocessModelConfigs;
     } else if (provider === "openrouter") {
       return openRouterPreprocessModelConfigs;
+    } else if (provider === "anthropic") {
+      return anthropicPreprocessModelConfigs;
     }
     throw new Error("Sign in before sending a request.");
   }
 
-  private selectModelForProvider(provider: ModelProvider): void {
-    const currentSelectionKey = this.model?.selectionKey;
-    if (provider === "openai") {
-      this.model =
-        openAiMainModelOptions.find((option) => option.selectionKey === currentSelectionKey) ||
-        openAiMainModelOptions[0];
-    } else if (provider === "openrouter") {
-      this.model =
-        openRouterMainModelOptions.find((option) => option.selectionKey === currentSelectionKey) ||
-        openRouterMainModelOptions[0];
-    } else if (provider === "anthropic") {
-      this.model = undefined;
-    }
+  private selectModelForProvider(): void {
+    const options = this.getModelOptions();
+    this.model =
+      options.find((option) => option.selectionKey === this.model?.selectionKey) || options[0];
   }
 }

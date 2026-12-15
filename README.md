@@ -27,8 +27,8 @@ any formulas it writes.
 - **Restore checkpoints:** accepted in-place and formula-inference edits add a **Restore**
   control. Restoring writes back the saved worksheet and chat state. It does not roll back
   other worksheets or delete scenario sheets.
-- **OpenRouter account controls:** sign in through OpenRouter using PKCE or sign out.
-  The generated key is retained in browser local storage across task-pane reloads.
+- **Model providers:** connect an Anthropic or OpenAI API key, or sign in through OpenRouter.
+  The task pane remembers the active provider across reloads.
 
 ## Get Started in Excel
 
@@ -39,8 +39,7 @@ your worksheets. No coding or developer tools are needed.
 
 - A Microsoft 365 account with access to Excel in your browser and permission to upload
   custom add-ins. If your organization restricts this, ask your Microsoft 365 administrator.
-- An OpenRouter account, which provides access to the AI models used by the add-in. Model
-  usage is billed separately through OpenRouter and may require purchased credits.
+- An Anthropic or OpenAI API key, or an OpenRouter account with access to the models you want to use.
 
 ### Add Open Workbook AI to Excel
 
@@ -53,9 +52,9 @@ your worksheets. No coding or developer tools are needed.
    More Add-ins > My Add-ins > Manage My Add-ins > Upload My Add-ins**.
    Select the downloaded `manifest.xml` and choose **Upload**.
 
-3. Open **Open Workbook AI** from the Home ribbon and choose **OpenRouter**, then **Sign in with OpenRouter**.
-   Finish signing in through the separate window. Select the worksheet you want help with,
-   then type a question or request in the chat.
+3. Open **Open Workbook AI** from the Home ribbon and choose your provider. For Claude, choose
+   **Anthropic** and save your API key. For OpenRouter, choose **Sign in with OpenRouter**
+   and finish signing in through the separate window. Select a worksheet and type a request in chat.
 
 You're ready to use the add-in. You can skip the developer instructions below.
 
@@ -78,13 +77,13 @@ Copy a prompt into the add-in and adapt it to your worksheet.
 ## Data and Security
 
 The add-in sends the active worksheet's used-range values and formulas, the current user
-request, and relevant conversation history to OpenRouter. Scenario comparisons also send
+request, and relevant conversation history to your selected provider. Scenario comparisons also send
 selected recalculated baseline and scenario ranges. Do not use the add-in with workbook
-data that you are not permitted to share with OpenRouter or the configured model provider.
+data that you are not permitted to share with the configured model provider.
 
-The OpenRouter key created during sign-in is stored in the task pane's browser local
-storage and sent to OpenRouter for model requests. **Sign Out** removes the local copy;
-manage or revoke the key through your OpenRouter account.
+The task pane stores the active API key in browser local storage and sends it to that
+provider for model requests. **Sign Out** removes the local copy. You can revoke the key
+through your provider account.
 
 ## Current Limitations
 
@@ -108,7 +107,7 @@ To use the add-in with your worksheets, follow [Get Started in Excel](#get-start
 - A Microsoft 365 account with access to Excel on the web and permission to sideload
   add-ins (upload a custom `manifest.xml`)
 - Node.js 20.19+ (20.x), 22.12+ (22.x), or 24+ (see `engines.node` in `package.json`)
-- An OpenRouter account with access to the models configured in the source
+- An Anthropic, OpenAI, or OpenRouter account with access to the models configured in the source
 
 #### How the local setup works
 
@@ -120,7 +119,7 @@ manifest's original path.
 
 Excel then loads the add-in's HTML, JavaScript, and CSS from the development server on
 your computer. The add-in runs entirely client-side in your browser, using the Excel API
-to interact with the workbook and making model requests directly to OpenRouter. The
+to interact with the workbook and making model requests directly to the selected provider. The
 localhost server serves the frontend files; it provides no application backend.
 
 #### Set up and sideload
@@ -149,9 +148,8 @@ localhost server serves the frontend files; it provides no application backend.
    [sideloading instructions](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-office-add-ins-for-testing#manually-sideload-an-add-in-to-office-on-the-web)
    for the upload flow.
 
-5. Open **Open Workbook AI** from the Home ribbon and choose **OpenRouter**, then **Sign in with OpenRouter**.
-   Complete authorization in the separate window, then submit a request with the worksheet
-   you want to use active.
+5. Open **Open Workbook AI** from the Home ribbon. Choose your provider, connect your account,
+   and submit a request with the worksheet you want to use active.
 
 ### Host Your Own Deployment
 

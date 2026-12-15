@@ -2,7 +2,6 @@
 
 import {
   type OpenRouterFunctionCall,
-  type OpenRouterFunctionTool,
   type OpenRouterInputItem,
   type OpenRouterMessage,
   type OpenRouterRequestBody,
@@ -27,6 +26,7 @@ import {
 } from "./formula-inference";
 import { ProviderManager } from "../provider-manager";
 import { formatSheetAsMarkdown, formatSheetDataAsMarkdown } from "./sheet-markdown";
+import { clarificationTool } from "./clarification-tool";
 import type { MainModelConfig } from "./main-model-options";
 
 type LlmConversationSheetContext = Readonly<{
@@ -47,11 +47,7 @@ type LlmConversationMessage = Readonly<{
 }>;
 
 type LlmConversationFunctionCall = Readonly<{
-  type: "function_call";
-  id: string;
-  callId: string;
-  name: "ask_clarifying_question";
-  arguments: string;
+  toolCall: OpenRouterFunctionCall;
   workflowId: number;
 }>;
 
@@ -154,25 +150,6 @@ When createNewSheet is true, cellEdits describe changes to apply to a copy of th
 cellEdits must include only cells that should change. Each cell edit address must be an A1 address. newFormula is assigned through Office.js Range.formulas, so it must be exactly the literal cell value or exactly one valid Excel formula. Never put explanations, corrections, alternatives, or prose inside newFormula.
 
 When createNewSheet is true, comparisonRanges must contain the smallest practical rectangular A1 ranges needed by a later model call to compare the recalculated scenario with the baseline and answer the user's request. Include relevant period labels, changed assumptions or drivers, and requested output metrics. Use addresses without sheet names, keep every range inside sheetContext.range, do not overlap ranges, and include a concise purpose for each range. When createNewSheet is false, return an empty comparisonRanges array.`;
-
-const clarificationTool: OpenRouterFunctionTool = {
-  type: "function",
-  name: "ask_clarifying_question",
-  description:
-    "Ask the spreadsheet user one concise question when missing information prevents a reliable answer or edit.",
-  strict: true,
-  parameters: {
-    type: "object",
-    properties: {
-      question: {
-        type: "string",
-        description: "The single concise clarification question to show the spreadsheet user.",
-      },
-    },
-    required: ["question"],
-    additionalProperties: false,
-  },
-};
 
 const mainQueryResponseSchema = {
   format: {
@@ -447,7 +424,7 @@ export class LLMManager {
         updatedLlmConversationMessages: [
           ...compactedLlmConversationMessages,
           currentUserMessage,
-          toLlmConversationFunctionCall(clarificationRequest.toolCall, workflowId),
+          { toolCall: clarificationRequest.toolCall, workflowId },
         ],
       };
     } else {
@@ -481,7 +458,7 @@ export class LLMManager {
     const pendingToolCall = this.getPendingClarificationToolCall(llmConversationMessages);
     const functionCallOutput: LlmConversationFunctionCallOutput = {
       type: "function_call_output",
-      callId: pendingToolCall.callId,
+      callId: pendingToolCall.toolCall.call_id,
       output: answer,
       workflowId,
     };
@@ -524,7 +501,7 @@ export class LLMManager {
         question: clarificationRequest.question,
         updatedLlmConversationMessages: [
           ...updatedLlmConversationMessages,
-          toLlmConversationFunctionCall(clarificationRequest.toolCall, workflowId),
+          { toolCall: clarificationRequest.toolCall, workflowId },
         ],
       };
     } else {
@@ -638,11 +615,7 @@ Return analysis as concise GitHub-flavored Markdown that directly answers the us
 
     let pendingToolCall: LlmConversationFunctionCall | undefined;
     for (const message of llmConversationMessages) {
-      if (
-        "type" in message &&
-        message.type === "function_call" &&
-        !answeredCallIds.has(message.callId)
-      ) {
+      if ("toolCall" in message && !answeredCallIds.has(message.toolCall.call_id)) {
         pendingToolCall = message;
         break;
       }
@@ -928,14 +901,8 @@ function buildOpenRouterInputItems(history: LlmConversationHistory): OpenRouterI
       input.push(openRouterMessage);
     }
 
-    if ("type" in message && message.type === "function_call") {
-      input.push({
-        type: "function_call",
-        id: message.id,
-        call_id: message.callId,
-        name: message.name,
-        arguments: message.arguments,
-      });
+    if ("toolCall" in message) {
+      input.push(message.toolCall);
     }
 
     if ("type" in message && message.type === "function_call_output") {
@@ -979,20 +946,6 @@ function extractClarificationRequest(
   return {
     question: (JSON.parse(toolCall.arguments) as { question: string }).question,
     toolCall,
-  };
-}
-
-function toLlmConversationFunctionCall(
-  toolCall: OpenRouterFunctionCall,
-  workflowId: number
-): LlmConversationFunctionCall {
-  return {
-    type: "function_call",
-    id: toolCall.id,
-    callId: toolCall.call_id,
-    name: toolCall.name,
-    arguments: toolCall.arguments,
-    workflowId,
   };
 }
 
