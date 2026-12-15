@@ -992,7 +992,7 @@ test("Anthropic Formula Detection And Generation Use Their Native Models", async
   const events = await collectEvents(
     manager.runFormulaInference(createRestoreManagerSheet("Sheet1"), ["A1"])
   );
-  assert.deepEqual(models, ["claude-haiku-5-5", "claude-sonnet-5-5"]);
+  assert.deepEqual(models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
   assert.equal(events.at(-1)?.type, "complete");
 });
 

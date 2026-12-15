@@ -17,6 +17,8 @@ const HTML_ENTRIES = {
 };
 
 export default defineConfig(async ({ command, mode }) => ({
+  // The toolkit visualizers run from the same checkout and use Vite's default cache.
+  cacheDir: "node_modules/.vite-taskpane",
   build: {
     emptyOutDir: true,
     outDir: "dist",
